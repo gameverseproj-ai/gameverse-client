@@ -198,9 +198,14 @@ export class MonstrocityComponent {
             this.notify(e.code === 'NO_ITEM' ? 'No supplies left.' : 'This action is no longer available.'); return;
         }
         this.error.set(e.code === 'SESSION_CONFLICT' ? 'This journey is open in another tab.' : e.code === 'NO_ITEM' ? 'No supplies left.' : e.code === 'RUN_DEAD' ? '' : e.code === 'SESSION_EXPIRED' ? 'Your journey is waiting. Reconnect to continue.' : 'The action could not finish. Please try again.');
+        if (!['SESSION_CONFLICT', 'NO_ITEM', 'RUN_DEAD', 'SESSION_EXPIRED'].includes(e.code)) this.errorDetail.set(e.code);
     }
-    else
-        this.error.set('The action could not finish. Please try again.'); this.clearInput(); }
+    else {
+        this.error.set('The action could not finish. Please try again.');
+        this.errorDetail.set(e instanceof Error ? e.name : 'unknown');
+    } this.clearInput(); }
+    /** The code behind a generic failure, shown small under the message so a screenshot says what failed. */
+    readonly errorDetail = signal('');
     private startMusic() { this.zone.runOutsideAngular(() => { void this.music.start(this.musicMuted()).catch(() => {}); }); }
     toggleMusic() { this.musicMuted.update(v => !v); this.music.mute(this.musicMuted()); this.startMusic(); try { localStorage.setItem('monstrocity.music-muted', String(this.musicMuted())); } catch {} }
     async begin() { this.startMusic(); if (this.busy() || this.loading() || !!this.error())

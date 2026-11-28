@@ -78,6 +78,6 @@
   @if (panel === 'dialogue') {<p class="dialogue">{{ run?.dialogue?.textKey | t }}</p><button class="primary" (click)="closeModal()" [disabled]="busy()">{{ 'Thank you' | t }}</button>}
  </section></div>}
  @if (toast()) {<div class="toast" role="status">{{ toast() | t }}</div>}
- @if (error()) {<div class="overlay error-overlay"><section class="result" role="alert"><h2>{{ 'A moment, explorer' | t }}</h2><p>{{ error() | t }}</p>@if (run?.status === 'active') {<button class="primary" (click)="reconnect(error() === 'This journey is open in another tab.')" [disabled]="busy()">{{ 'Reconnect' | t }}</button>}<a routerLink="/worlds">{{ 'Back to Worlds' | t }}</a></section></div>}
+ @if (error()) {<div class="overlay error-overlay"><section class="result" role="alert"><h2>{{ 'A moment, explorer' | t }}</h2><p>{{ error() | t }}</p>@if (errorDetail()) {<small class="error-detail">{{ errorDetail() }}</small>}@if (run?.status === 'active') {<button class="primary" (click)="reconnect(error() === 'This journey is open in another tab.')" [disabled]="busy()">{{ 'Reconnect' | t }}</button>}<a routerLink="/worlds">{{ 'Back to Worlds' | t }}</a></section></div>}
  <div class="rotate-hint">↻ {{ 'Turn your phone sideways for a wider view.' | t }}</div>
 </section>

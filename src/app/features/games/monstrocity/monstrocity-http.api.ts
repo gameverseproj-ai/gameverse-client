@@ -7,6 +7,8 @@ import { ApiError } from '../../../core/api/http/api-error';
 import { API_BASE_URL } from '../../../core/api/http/api-config';
 import { MonstrocityApi, Command, MonstrocityError } from './monstrocity.api';
 import { Bootstrap, CreateRun, Snapshot, Sync } from './monstrocity.types';
+const COMMAND_TIMEOUT_MS = 15000;
+const SYNC_TIMEOUT_MS = 8000;
 /** Real server adapter. Retries preserve the exact body, input sequence and idempotency key. */
 @Injectable({ providedIn: 'root' })
 export class HttpMonstrocityApi implements MonstrocityApi {
@@ -14,7 +16,7 @@ export class HttpMonstrocityApi implements MonstrocityApi {
     private http = inject(HttpClient);
     private session = inject(SessionStore);
     private url = inject(API_BASE_URL) + '/api/monstrocity';
-    bootstrap() { return this.response(this.http.get<Bootstrap>(this.url + '/bootstrap')); }
+    bootstrap() { return this.response(this.http.get<Bootstrap>(this.url + '/bootstrap'), COMMAND_TIMEOUT_MS); }
     create(body: CreateRun, key: string) { return this.post('/runs', body, key); }
     resume(id: string, takeover: boolean, key: string) { return this.post(`/runs/${encodeURIComponent(id)}/resume`, { takeover }, key); }
     sync(id: string, body: Sync) { return this.post(`/runs/${encodeURIComponent(id)}/sync`, body); }
@@ -56,10 +58,15 @@ export class HttpMonstrocityApi implements MonstrocityApi {
             body:payload,
         }).catch(() => {});
     }
-    private post(path: string, body: unknown, key?: string) { return this.response(this.http.post<Snapshot>(this.url + path, body, { headers: key ? { 'Idempotency-Key': key } : {} })); }
-    private async response<T>(request: Observable<T>): Promise<T> {
+    private post(path: string, body: unknown, key?: string) { return this.response(this.http.post<Snapshot>(this.url + path, body, { headers: key ? { 'Idempotency-Key': key } : {} }), path.endsWith('/sync') ? SYNC_TIMEOUT_MS : COMMAND_TIMEOUT_MS); }
+    /**
+     * The backend answers in one to two seconds on its own and a phone adds its round trip;
+     * a call is given up only when it is clearly lost. Movement syncs stay shorter so a stuck
+     * batch is retried sooner, still within the session lease.
+     */
+    private async response<T>(request: Observable<T>, timeoutMs = COMMAND_TIMEOUT_MS): Promise<T> {
         try {
-            return await firstValueFrom(request.pipe(timeout(3500), retry({count: 1, delay: error => {
+            return await firstValueFrom(request.pipe(timeout(timeoutMs), retry({count: 1, delay: error => {
                 const status = error instanceof ApiError || error instanceof HttpErrorResponse ? error.status : -1;
                 return error instanceof TimeoutError || [0, 500, 502, 503, 504].includes(status) ? timer(200) : throwError(() => error);
             }})));
@@ -70,7 +77,9 @@ export class HttpMonstrocityApi implements MonstrocityApi {
                 const detail = body as {code: string; snapshot?: Snapshot | null};
                 throw new MonstrocityError(detail.code, detail.snapshot ?? undefined);
             }
-            throw error;
+            // A lost call becomes a coded error too, so the screen can say "timeout" or the HTTP status.
+            const status = error instanceof HttpErrorResponse || error instanceof ApiError ? error.status : 0;
+            throw new MonstrocityError(error instanceof TimeoutError ? 'TIMEOUT' : status ? 'HTTP_' + status : 'NETWORK');
         }
     }
 }
