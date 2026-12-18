@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { GameShellComponent, GamePage } from '../../../shared/components/game-shell/game-shell.component';
 import { HallArtComponent } from '../../../shared/components/hall-art/hall-art.component';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -12,6 +13,7 @@ export class TempleComponent implements OnDestroy {
   readonly gamePage = signal<GamePage>('play');
   changePage(page: GamePage): void { this.gamePage.set(page); if (page !== 'play') this.pause(); }
 
+  private readonly rewardFeedback = inject(RewardFeedbackService);
   private readonly api=inject(TEMPLE_API);
   private readonly games=inject(GameFacade);
   private readonly board=viewChild<ElementRef<HTMLElement>>('board');
@@ -138,8 +140,10 @@ export class TempleComponent implements OnDestroy {
       gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.035,start+.008);gain.gain.exponentialRampToValueAtTime(.001,start+duration);
       oscillator.connect(gain);gain.connect(audio.destination);oscillator.start(start);oscillator.stop(start+duration+.01);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};});
   }
+  toggleSound():void { this.sound.update(value=>!value); this.rewardFeedback.setSoundEnabled(this.sound() && !!this.data()?.settings.soundEnabled); }
   private celebrate():void {
-    this.tone([523,659,784,1047],.12,.4);
+    const run=this.run;
+    if(run && run.earned>0)this.rewardFeedback.celebrate({id:`temple:${run.id}`,title:'Level complete',amount:run.earned,unit:'Temple Points',theme:'temple',sound:this.sound() && !!this.data()?.settings.soundEnabled});
   }
 
   ngOnDestroy():void {this.disposed=true;this.animations.forEach(a=>a.cancel());this.request?.unsubscribe();void this.audio?.close().catch(()=>{});}

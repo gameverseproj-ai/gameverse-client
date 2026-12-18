@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { TennisGearComponent } from './tennis-gear.component';
 import { TennisChampionshipComponent } from './tennis-championship.component';
 import {
@@ -52,11 +53,15 @@ export type OnlineStatus =
     TennisChampionshipComponent,
   ],
   templateUrl: './tennis.component.html',
-  styleUrl: './tennis.component.scss',
+  styleUrls: ['./tennis.component.scss', './tennis-rewards.scss'],
 })
 export class TennisComponent {
   readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('court');
   readonly api = inject(TENNIS_API);
+  private readonly rewardFeedback = inject(RewardFeedbackService);
+  readonly sound = signal(true);
+  private practiceRewardSequence = 0;
+  private readonly rewardSession = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   private zone = inject(NgZone);
   private route = inject(ActivatedRoute);
   readonly catalog = signal<TennisBootstrap | null>(null);
@@ -144,6 +149,7 @@ export class TennisComponent {
   };
   constructor() {
     afterNextRender(() => {
+      try { this.sound.set(localStorage.getItem('gameverse.tennis.sound') !== 'false'); } catch {}
       void this.load();
       this.championshipTimer = window.setInterval(() => {
         if (!document.hidden) {
@@ -158,6 +164,11 @@ export class TennisComponent {
       document.addEventListener('visibilitychange', this.visibility);
       this.initScene();
     });
+  }
+  toggleSound(): void {
+    this.sound.update(value => !value);
+    this.rewardFeedback.setSoundEnabled(this.sound());
+    try { localStorage.setItem('gameverse.tennis.sound', String(this.sound())); } catch {}
   }
   get onlineEnabled(): boolean {
     return !this.api.mock && !!this.api.realtimeTicket;
@@ -552,6 +563,7 @@ export class TennisComponent {
       this.error.set('Connection lost.');
   }
   private onMessage(message: ServerMessage): void {
+    if (this.disposed) return;
     switch (message.type) {
       case 'room.updated':
         this.onRoomUpdated(message.room);
@@ -620,6 +632,13 @@ export class TennisComponent {
           this.online.finish();
           this.rewards.set(message.rewards);
           this.profile.set(message.profile);
+          const earned = message.rewards;
+          const amount = earned.coins > 0 ? earned.coins : earned.xp > 0 ? earned.xp : Math.max(0, earned.enduranceAfter - earned.enduranceBefore);
+          if (amount > 0) this.rewardFeedback.celebrate({
+            id: `tennis:match:${message.matchId}`, amount,
+            unit: earned.coins > 0 ? 'Coins' : earned.xp > 0 ? 'XP' : 'Endurance',
+            title: earned.won ? 'Match won' : 'Good match', theme: 'tennis', sound: this.sound(),
+          });
           this.onlineStatus.set('finished');
           this.state.set({ ...this.online.state });
           this.clearRoom();
@@ -771,8 +790,13 @@ export class TennisComponent {
     }
     if (this.drill() >= challenge.reps)
       await this.action(async () => {
-        this.profile.set(await this.api.train(challenge, this.trainingLog));
+        const before = this.profile();
+        const after = await this.api.train(challenge, this.trainingLog);
+        if (this.disposed) return;
+        this.profile.set(after);
         this.drillDone.set(true);
+        const gain = after.power - (before?.power ?? after.power);
+        if (gain > 0) this.rewardFeedback.celebrate({ id: `tennis:training:${challenge.id}`, amount: gain, unit: 'Power', title: 'Training complete', theme: 'tennis', sound: this.sound() });
       });
   }
   async openGym(): Promise<void> {
@@ -796,11 +820,14 @@ export class TennisComponent {
   }
   private async record(): Promise<void> {
     if (this.match)
-      await this.action(async () =>
-        this.profile.set(
-          await this.api.completePractice(this.match!.state.activeSeconds),
-        ),
-      );
+      await this.action(async () => {
+        const before = this.profile();
+        const after = await this.api.completePractice(this.match!.state.activeSeconds);
+        if (this.disposed) return;
+        this.profile.set(after);
+        const gain = after.endurance - (before?.endurance ?? after.endurance);
+        if (gain > 0) this.rewardFeedback.celebrate({ id: `tennis:practice:${this.rewardSession}:${++this.practiceRewardSequence}`, amount: gain, unit: 'Endurance', title: 'Reward', theme: 'tennis', sound: this.sound() });
+      });
   }
   private async action(fn: () => Promise<unknown>): Promise<void> {
     if (this.busy()) return;

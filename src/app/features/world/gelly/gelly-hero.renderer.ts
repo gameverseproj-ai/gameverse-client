@@ -20,7 +20,7 @@ export class GellyHeroRenderer implements HeroRenderer {
   private landing = 0;
 
   build(scene: THREE.Scene): void {
-    const jelly = new THREE.MeshPhysicalMaterial({color: 0xf447ab, roughness: .28, metalness: .02, clearcoat: 1, clearcoatRoughness: .15, sheen: .5, sheenColor: new THREE.Color(0xffa0da)});
+    const jelly = new THREE.MeshPhysicalMaterial({color: 0xf447ab, roughness: .3, metalness: 0, clearcoat: 1, clearcoatRoughness: .19, envMapIntensity: .8, sheen: .5, sheenColor: new THREE.Color(0xffa0da)});
     const sole = new THREE.MeshPhysicalMaterial({color: 0xd82b8e, roughness: .34, clearcoat: .8});
     const dark = new THREE.MeshBasicMaterial({color: 0x30142e});
     const white = new THREE.MeshBasicMaterial({color: 0xfff7fd});
@@ -31,6 +31,12 @@ export class GellyHeroRenderer implements HeroRenderer {
     this.mesh.add(this.rig);this.rig.add(this.torso);this.torso.position.y=1.35;
     part(this.torso,jelly,[0,0,0],[1.02,1.12,.84]);
     part(this.torso,jelly,[0,1.12,0],[.23,.24,.22]);
+    // Soft rear highlights remain visible in the default adventure camera.
+    const glint = new THREE.MeshPhysicalMaterial({ color: 0xffd9ef, roughness: .22,
+      clearcoat: 1, transparent: true, opacity: .36, depthWrite: false });
+    const rearGlint = part(this.torso,glint,[-.42,.58,-.68],[.12,.24,.025]);
+    rearGlint.rotation.set(-.35,.45,-.45);
+    part(this.torso,glint,[.28,.91,-.43],[.055,.085,.018]).rotation.x=-.4;
     part(this.torso,white,[-.38,.65,.65],[.13,.21,.025]).rotation.z=-.5;
     for(const side of [-1,1]) {
       const arm=new THREE.Group();arm.position.set(side*.88,-.2,0);this.torso.add(arm);

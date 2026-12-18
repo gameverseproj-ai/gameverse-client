@@ -107,14 +107,14 @@ function buildRoadRibbon(
 function buildJellyTree(scale: number, seed: number): THREE.Group {
   const group = new THREE.Group();
   group.scale.setScalar(scale);
-  const colors = [0x70bc39, 0x8642cb, 0xe458b0, 0x21b5b9];
+  const colors = [0x80bf5b, 0x9266c9, 0xe890c1, 0x51b2a2];
   const color = colors[Math.floor(seed) % colors.length];
-  const trunkMat = new THREE.MeshStandardMaterial({color: 0x93603c, roughness: .55});
+  const trunkMat = new THREE.MeshStandardMaterial({color: 0x976f58, roughness: .78});
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .4, 2.2, 12), trunkMat);
   trunk.position.y = 1.1; trunk.castShadow = true; group.add(trunk);
   const geometry = new THREE.SphereGeometry(1, 16, 12);
   const leaves = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: .34, metalness: .03,
+    color: 0xffffff, roughness: .48, metalness: 0, envMapIntensity: .65,
   }), 12);
   const transform = new THREE.Object3D();
   for (let i = 0; i < 12; i++) {
@@ -377,6 +377,7 @@ export class GellyEnvironment implements WorldEnvironment {
     this.buildPlaza(scene);
 
     this.buildMagicalRoads(scene);
+    this.buildMeadow(scene);
     this.buildTrees(scene);
     this.buildCrystals(scene);
     this.buildProps(scene);
@@ -386,12 +387,100 @@ export class GellyEnvironment implements WorldEnvironment {
     this.buildDistantElements(scene);
   }
 
+  /** A continuous, art-directed garden floor. Roads and doors keep their exact walkable plane. */
+  private buildMeadow(scene: THREE.Scene): void {
+    const ground = new THREE.PlaneGeometry(190, 190, 96, 96);
+    ground.rotateX(-Math.PI / 2);
+    const positions = ground.getAttribute('position');
+    const colors = new Float32Array(positions.count * 3);
+    const point = new THREE.Vector3(), closest = new THREE.Vector3();
+    const meadow = new THREE.Color(0x386c65), moss = new THREE.Color(0x4b8879);
+    const stone = new THREE.Color(0x69608a), edge = new THREE.Color(0x34365f);
+    const color = new THREE.Color();
+    const pathDistance = (x: number, z: number): number => {
+      point.set(x, 0, z);
+      let distance = Math.hypot(x - SPAWN.x, z - SPAWN.z) - PLAZA_RADIUS;
+      for (const road of this.roadSegments) {
+        road.closestPointToPoint(point, true, closest);
+        distance = Math.min(distance, point.distanceTo(closest) - ROAD_HALF_WIDTH);
+      }
+      for (const portal of this.portals) {
+        const dx = Math.max(0, Math.abs(x - portal.position[0]) - portal.scale[0] / 2 - 1);
+        const dz = Math.max(0, Math.abs(z - portal.position[2]) - portal.scale[2] / 2 - 1);
+        distance = Math.min(distance, Math.hypot(dx, dz));
+      }
+      return distance;
+    };
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), z = positions.getZ(i);
+      const patch = .5 + .25 * Math.sin(x * .19 + Math.sin(z * .14) * 2) + .25 * Math.cos(z * .22 - x * .09);
+      color.copy(meadow).lerp(moss, patch * .65);
+      color.lerp(stone, 1 - THREE.MathUtils.smoothstep(pathDistance(x, z), .4, 3.8));
+      color.lerp(edge, THREE.MathUtils.smoothstep(Math.hypot(x * .9, z + 6), 62, 94));
+      color.toArray(colors, i * 3);
+    }
+    ground.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
+    // Fine mottling is part of the material, avoiding a repeating bitmap or extra geometry.
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec2 vMeadowPosition;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMeadowPosition = position.xz;');
+      shader.fragmentShader = 'varying vec2 vMeadowPosition;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float grain = sin(vMeadowPosition.x * 4.3 + sin(vMeadowPosition.y * 3.1))
+          * sin(vMeadowPosition.y * 5.2 + cos(vMeadowPosition.x * 2.8));
+        diffuseColor.rgb *= .97 + grain * .035;
+      `);
+    };
+    material.customProgramCacheKey = () => 'gelly-meadow-v1';
+    const floor = new THREE.Mesh(ground, material);
+    floor.name = 'Gelly meadow'; floor.position.y = .008; floor.receiveShadow = true; scene.add(floor);
+
+    // Small plants stay below the hero's feet-to-knee zone and never add movement barriers.
+    // Three instanced draws replace an otherwise expensive scatter of individual props.
+    const leaves: { x: number; z: number; y: number; angle: number; scale: number; color: number }[] = [];
+    const petals: { x: number; z: number; y: number; angle: number; color: number }[] = [];
+    for (let i = 0; i < 680; i++) {
+      const x = Math.sin(i * 127.1 + .3) * 47, z = Math.sin(i * 311.7 + 1.4) * 39 - 9;
+      if (pathDistance(x, z) < 2.3 || Math.hypot(x, z - 8) > 58) continue;
+      const scale = .65 + (i % 7) * .055;
+      for (let n = 0; n < 3; n++) {
+        const angle = n * Math.PI * 2 / 3 + i * .71;
+        leaves.push({ x: x + Math.sin(angle) * .15, z: z + Math.cos(angle) * .15,
+          y: .12, angle, scale, color: [0x71a984, 0x438c76, 0x80b98c][i % 3] });
+      }
+      if (i % 5 === 0) for (let n = 0; n < 5; n++) {
+        const angle = n * Math.PI * 2 / 5;
+        petals.push({ x: x + Math.sin(angle) * .16, z: z + Math.cos(angle) * .16, y: .34,
+          angle, color: [0xffd783, 0xffb0d7, 0xbaa8ef][i % 3] });
+      }
+    }
+    const leafInstances = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 4),
+      new THREE.MeshStandardMaterial({ roughness: .65 }), leaves.length);
+    const petalInstances = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 4),
+      new THREE.MeshStandardMaterial({ roughness: .48 }), petals.length);
+    const dummy = new THREE.Object3D();
+    leaves.forEach((leaf, i) => {
+      dummy.position.set(leaf.x, leaf.y, leaf.z); dummy.rotation.set(.45, leaf.angle, .45);
+      dummy.scale.set(.10 * leaf.scale, .32 * leaf.scale, .095 * leaf.scale); dummy.updateMatrix();
+      leafInstances.setMatrixAt(i, dummy.matrix); leafInstances.setColorAt(i, new THREE.Color(leaf.color));
+    });
+    petals.forEach((petal, i) => {
+      dummy.position.set(petal.x, petal.y, petal.z); dummy.rotation.set(0, petal.angle, 0);
+      dummy.scale.set(.11, .055, .16); dummy.updateMatrix();
+      petalInstances.setMatrixAt(i, dummy.matrix); petalInstances.setColorAt(i, new THREE.Color(petal.color));
+    });
+    leafInstances.receiveShadow = true; petalInstances.receiveShadow = true;
+    scene.add(leafInstances, petalInstances);
+  }
+
   // ─── Central plaza ──────────────────────────────────────────────────────────
 
   private buildPlaza(scene: THREE.Scene): void {
     const outer = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.6, 0.28, 64),
-      new THREE.MeshStandardMaterial({ color: 0x5c4e87, roughness: 0.82 }),
+      new THREE.MeshStandardMaterial({ color: 0x8980ac, roughness: 0.7 }),
     );
     outer.position.set(0, -0.06, 8);
     outer.receiveShadow = true;
@@ -399,7 +488,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const inner = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS * 0.55, PLAZA_RADIUS * 0.55, 0.32, 64),
-      new THREE.MeshStandardMaterial({ color: 0x75619d, roughness: 0.76 }),
+      new THREE.MeshStandardMaterial({ color: 0xb1a0c1, roughness: 0.62 }),
     );
     inner.position.set(0, -0.03, 8);
     inner.receiveShadow = true;
@@ -407,7 +496,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const borderRing = new THREE.Mesh(
       new THREE.TorusGeometry(PLAZA_RADIUS, 0.14, 8, 72),
-      new THREE.MeshStandardMaterial({ color: 0xff82e9, emissive: 0xf34ad7, emissiveIntensity: 1.35 }),
+      new THREE.MeshStandardMaterial({ color: 0xfbd59e, emissive: 0xffbc83, emissiveIntensity: .55, roughness: .36 }),
     );
     borderRing.rotation.x = -Math.PI / 2;
     borderRing.position.set(0, 0.12, 8);
@@ -415,26 +504,40 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const innerRing = new THREE.Mesh(
       new THREE.TorusGeometry(PLAZA_RADIUS * 0.55, 0.09, 8, 64),
-      new THREE.MeshStandardMaterial({ color: 0xffa3f2, emissive: 0xfa63e7, emissiveIntensity: 1.25 }),
+      new THREE.MeshStandardMaterial({ color: 0xfbe2b4, emissive: 0xffcb9b, emissiveIntensity: .55, roughness: .36 }),
     );
     innerRing.rotation.x = -Math.PI / 2;
     innerRing.position.set(0, 0.12, 8);
     scene.add(innerRing);
 
     // Concentric seams and staggered radial joints make a readable stone plaza.
-    const seamMat = new THREE.MeshBasicMaterial({color: 0x393456});
+    const seamMat = new THREE.MeshStandardMaterial({color: 0x665a7a, roughness: .9});
+    const joints = new THREE.InstancedMesh(new THREE.BoxGeometry(.025, .012, 1.22), seamMat, 120);
+    const jointTransform = new THREE.Object3D();
+    let jointIndex = 0;
     for (const radius of [2.2, 3.4, 4.7, 6.1, 7.5, 8.9]) {
-      const seam = new THREE.Mesh(new THREE.TorusGeometry(radius, .025, 4, 96), seamMat);
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(radius, .018, 4, 96), seamMat);
       seam.rotation.x = -Math.PI / 2; seam.position.set(0, .145, 8); scene.add(seam);
       for (let i = 0; i < 20; i++) {
         const a = i / 20 * Math.PI * 2 + radius * .17;
-        const joint = new THREE.Mesh(new THREE.BoxGeometry(.035, .025, 1.22), seamMat);
-        joint.position.set(Math.sin(a) * (radius - .64), .15, 8 + Math.cos(a) * (radius - .64));
-        joint.rotation.y = a; scene.add(joint);
+        jointTransform.position.set(Math.sin(a) * (radius - .64), .15, 8 + Math.cos(a) * (radius - .64));
+        jointTransform.rotation.y = a; jointTransform.updateMatrix(); joints.setMatrixAt(jointIndex++, jointTransform.matrix);
       }
     }
-    const bollardMat = new THREE.MeshPhongMaterial({ color: 0x241560, shininess: 60 });
-    const nibMat     = new THREE.MeshBasicMaterial({ color: 0xb06cff });
+    scene.add(joints);
+    // Four inset petals form a small crafted compass rose beneath the hero.
+    const inlayMaterial = new THREE.MeshStandardMaterial({ color: 0xf7d9ac, roughness: .48 });
+    const inlayShape = new THREE.Shape();
+    inlayShape.moveTo(0, 0); inlayShape.quadraticCurveTo(-.65, 1.3, 0, 2.1);
+    inlayShape.quadraticCurveTo(.65, 1.3, 0, 0);
+    const inlayGeometry = new THREE.ShapeGeometry(inlayShape, 12);
+    inlayGeometry.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const inlay = new THREE.Mesh(inlayGeometry, inlayMaterial);
+      inlay.position.set(0, .145, 8); inlay.rotation.y = i * Math.PI / 2 + Math.PI / 4; scene.add(inlay);
+    }
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x706783, roughness: .6 });
+    const nibMat     = new THREE.MeshStandardMaterial({ color: 0xffe1a8, emissive: 0xffd18b, emissiveIntensity: .65 });
     for (let i = 0; i < 6; i++) {
       const a  = (i / 6) * Math.PI * 2 + Math.PI / 6;
       const bx = Math.sin(a) * PLAZA_RADIUS;
@@ -528,10 +631,10 @@ export class GellyEnvironment implements WorldEnvironment {
 
       // Base slab
       const baseMat = new THREE.MeshStandardMaterial({
-        color: 0x65518a,
+        color: 0x9787a3,
         emissive: color,
         emissiveIntensity: 0.05,
-        roughness: 0.92,
+        roughness: 0.78,
       });
       // Staggered paving joints stay aligned with the curved ribbon's UVs.
       // Shading the existing slab adds detail without hundreds of extra meshes.
@@ -545,10 +648,10 @@ export class GellyEnvironment implements WorldEnvironment {
           vec2 tile = fract(vec2(vRoadUv.x * 3. + mod(row, 2.) * .5, vRoadUv.y * 26.));
           float joint = smoothstep(0., .045, min(tile.x, 1. - tile.x))
             * smoothstep(0., .045, min(tile.y, 1. - tile.y));
-          diffuseColor.rgb *= mix(.43, 1., joint);
+          diffuseColor.rgb *= mix(.67, 1., joint);
         `);
       };
-      baseMat.customProgramCacheKey = () => 'gelly-road-paving-v2';
+      baseMat.customProgramCacheKey = () => 'gelly-road-paving-v3';
       const baseMesh = new THREE.Mesh(buildRoadRibbon(curve, 3.0, 0, 0.02, ROAD_SEGMENTS), baseMat);
       baseMesh.receiveShadow = true;
       scene.add(baseMesh);
@@ -562,7 +665,7 @@ export class GellyEnvironment implements WorldEnvironment {
           emissiveIntensity: 0.85,
           roughness: 0.18,
         });
-        scene.add(new THREE.Mesh(buildRoadRibbon(curve, 0.22, side * 1.4, 0.05, ROAD_SEGMENTS), mat));
+        scene.add(new THREE.Mesh(buildRoadRibbon(curve, 0.12, side * 1.4, 0.05, ROAD_SEGMENTS), mat));
         edgeMats.push(mat);
       }
 
@@ -917,36 +1020,7 @@ export class GellyEnvironment implements WorldEnvironment {
   // sense of depth and set-dressing that reads immediately as a real game.
 
   private buildDistantElements(scene: THREE.Scene): void {
-    // ── Jelly moon ──
-    // Large translucent sphere high above and behind the 2048 temple.
-    const moonMat = new THREE.MeshStandardMaterial({
-      color: 0xe0c8ff,
-      emissive: 0xc4a0ff,
-      emissiveIntensity: 0.55,
-      roughness: 0.30,
-      transparent: true,
-      opacity: 0.80,
-      fog: false,
-    });
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(8, 24, 18), moonMat);
-    moon.position.set(55, 78, -180);
-    scene.add(moon);
-
-    // Halo sphere — soft outer glow
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xd8b4fe,
-      transparent: true,
-      opacity: 0.10,
-      fog: false,
-    });
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), haloMat);
-    halo.position.copy(moon.position);
-    scene.add(halo);
-
-    // Dim moon light — casts a cool lavender tint across distant ground
-    const moonLight = new THREE.PointLight(0xc4b5fd, 2.0, 220);
-    moonLight.position.copy(moon.position);
-    scene.add(moonLight);
+    // The world sky owns the moon and atmospheric light.
 
     // ── Floating islands ──
     // [x, baseY, z, radius]
@@ -971,41 +1045,24 @@ export class GellyEnvironment implements WorldEnvironment {
     // ── Background hills ──
     // Rolling hills along the far world edge; squashed spheres give a soft silhouette
     const hillMat = new THREE.MeshStandardMaterial({
-      color: 0x444477, roughness: 0.95, emissive: 0x262846, emissiveIntensity: 0.08,
+      color: 0x71879a, roughness: 1, emissive: 0x475d75, emissiveIntensity: 0.08,
     });
     // [x, z, scaleX, scaleY]
     const hillDefs: [number, number, number, number][] = [
-      [-80,  -90, 28, 14],
-      [-40, -110, 32, 16],
-      [  5, -115, 38, 18],
-      [ 48, -105, 30, 15],
-      [ 80,  -88, 26, 13],
+      [-80,  -90, 28, 7.5],
+      [-40, -110, 32, 9],
+      [  5, -115, 38, 10],
+      [ 48, -105, 30, 8.5],
+      [ 80,  -88, 26, 7],
     ];
     for (const [x, z, rx, ry] of hillDefs) {
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), hillMat);
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), hillMat);
       hill.scale.set(rx, ry, rx * 0.7);
       hill.position.set(x, ry * 0.1, z);
       scene.add(hill);
     }
 
-    // ── Distant silhouettes ──
-    // Very dark spires at the world edge; visible only as silhouettes through fog.
-    const silMat = new THREE.MeshBasicMaterial({ color: 0x0e0325 });
-    const spires: [number, number, number, number][] = [
-      // [x, z, radius, height]
-      [-82,  -78,  6,  28],
-      [-60,  -98,  4,  20],
-      [-38, -112,  5,  24],
-      [ 72,  -82,  7,  32],
-      [ 55, -102,  4.5, 22],
-      [ 35, -115,  5,  26],
-      [  5, -108,  8,  18],  // Wide silhouette behind 2048 temple
-    ];
-    for (const [x, z, r, h] of spires) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), silMat);
-      spire.position.set(x, h / 2, z);
-      // Keep the skyline soft; no pointed mountain silhouettes.
-    }
+
   }
 
   // ─── Update ──────────────────────────────────────────────────────────────────
@@ -1070,7 +1127,7 @@ export class GellyEnvironment implements WorldEnvironment {
       road.stripeUniforms.uTime.value = elapsed;
 
       // Pulse edge rails — each road slightly out of phase
-      const pulse = 0.55 + Math.sin(elapsed * 1.9 + road.phaseOffset) * 0.38;
+      const pulse = 0.48 + Math.sin(elapsed * 1.2 + road.phaseOffset) * 0.12;
       for (const mat of road.edgeMats) {
         mat.emissiveIntensity = pulse;
       }

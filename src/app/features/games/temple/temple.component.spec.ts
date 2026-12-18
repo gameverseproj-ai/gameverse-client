@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { provideRouter } from '@angular/router';
 import { LanguageService } from '../../../core/i18n/language.service';
 import { TestBed, fakeAsync, flushMicrotasks } from '@angular/core/testing';
@@ -11,12 +12,15 @@ import { TempleBootstrap, TempleMove } from '../../../core/models/temple.model';
 
 describe('2048 responsive input', () => {
   let component: TempleComponent;
+  let rewards: jasmine.SpyObj<RewardFeedbackService>;
   let server: TempleMockServer;
   let pending: { request: TempleMove; response: Subject<TempleBootstrap> }[];
   beforeEach(() => {
+    rewards=jasmine.createSpyObj<RewardFeedbackService>('rewards',['celebrate','setSoundEnabled']);
     pending=[];
     server=new TempleMockServer(undefined,()=>0);
     TestBed.configureTestingModule({ providers: [
+      { provide: RewardFeedbackService, useValue: rewards },
       { provide: TEMPLE_API, useValue: { move: (request: TempleMove) => {
         const response=new Subject<TempleBootstrap>(); pending.push({request,response}); return response;
       } } },
@@ -70,10 +74,25 @@ describe('2048 responsive input', () => {
     flushMicrotasks();
     expect(component.tiles).toEqual(original);
     expect(component.error()).not.toBe('');
+    expect(rewards.celebrate).not.toHaveBeenCalled();
     component.retry();
     expect(pending[1].request).toEqual(pending[0].request);
     accept(pending[1],server);
     expect(component.error()).toBe('');
+  }));
+
+  it('celebrates only the accepted win and uses the awarded amount', fakeAsync(() => {
+    component.move('left');
+    expect(rewards.celebrate).not.toHaveBeenCalled();
+    const accepted=server.move(pending[0].request);
+    accepted.progress.state.run!.status='won';
+    accepted.progress.state.run!.earned=37;
+    pending[0].response.next(accepted); pending[0].response.complete(); flushMicrotasks();
+    expect(rewards.celebrate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      id:`temple:${accepted.progress.state.run!.id}`,amount:37,theme:'temple',sound:true,
+    }));
+    component.move('right');
+    expect(rewards.celebrate).toHaveBeenCalledTimes(1);
   }));
 
   it('recognizes a swipe before release, only once, and ignores tiny movement', () => {

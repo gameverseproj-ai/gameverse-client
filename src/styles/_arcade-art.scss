@@ -6,13 +6,18 @@ app-game-shell {
   .board-heading,.heading { padding:6px 10px; border:1px solid #ffffff45; border-radius:18px; background:color-mix(in srgb,var(--game-panel) 92%,transparent); box-shadow:0 5px 18px #0b19372e,inset 0 1px #ffffff29; }
   .board-heading h2,.heading h2 { letter-spacing:-.5px; }
   .overlay,.board-overlay { background:color-mix(in srgb,var(--game-panel) 50%,transparent); backdrop-filter:blur(3px); }
-  .overlay-card,.overlay>div { background:linear-gradient(155deg,color-mix(in srgb,var(--game-panel) 88%,#fff),var(--game-panel)); border-color:color-mix(in srgb,var(--game-accent) 58%,transparent); box-shadow:inset 0 2px #ffffff4d,0 7px 0 color-mix(in srgb,var(--game-panel) 70%,#000),0 22px 45px #051c354d; }
+  .overlay-card,.overlay>div { background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--game-glow) 28%,transparent),transparent 65%),linear-gradient(155deg,color-mix(in srgb,var(--game-panel) 88%,#fff),var(--game-panel)); border-color:color-mix(in srgb,var(--game-accent) 58%,transparent); box-shadow:inset 0 2px #ffffff4d,0 7px 0 color-mix(in srgb,var(--game-panel) 70%,#000),0 22px 45px #051c354d,0 0 42px color-mix(in srgb,var(--game-glow) 16%,transparent); }
   [gameProgress]>div { background:linear-gradient(145deg,color-mix(in srgb,var(--game-panel) 83%,#fff),var(--game-panel)); }
   [gameHelp] { padding:22px; border-radius:24px; background:color-mix(in srgb,var(--game-panel) 92%,transparent); border:1px solid #ffffff38; }
   .run-stats,.target,.progress { padding:4px 8px; flex-shrink:0; border-radius:16px; background:color-mix(in srgb,var(--game-panel) 94%,transparent); border:1px solid #ffffff29; }
-  .stat,.preview-card { background:color-mix(in srgb,var(--game-panel) 94%,transparent); border-color:#9ddaff59; }
+  .stat,.preview-card { background:linear-gradient(145deg,color-mix(in srgb,var(--game-glow) 16%,var(--game-panel)),var(--game-panel)); border-color:#9ddaff70; }
+  .reward,.earned { position:relative; isolation:isolate; }
+  .reward::before,.earned::before { content:''; position:absolute; z-index:-1; inset:-12px -15px; pointer-events:none; border-radius:50%; background:radial-gradient(ellipse,color-mix(in srgb,var(--game-glow) 30%,transparent),transparent 70%); }
+  .primary { background-image:linear-gradient(115deg,#ffffff55,transparent 38%,#ffffff22 65%,transparent),linear-gradient(180deg,color-mix(in srgb,var(--game-accent) 70%,#fff),var(--game-accent) 55%,color-mix(in srgb,var(--game-accent) 80%,var(--game-glow))); }
+  [gameProgress]>div { border-color:color-mix(in srgb,var(--game-accent) 45%,transparent); }
+  .score b,.stat strong { font-variant-numeric:tabular-nums; }
   [data-game=snake] .board-shell { background:linear-gradient(145deg,#e9d295,#a58143); border-color:#fff0b2; box-shadow:inset 0 3px #fff8d6,0 8px 0 #4a7140,0 18px 40px #123c4766; }
-  [data-game=tetris] .board-shell { border-radius:20px; padding:8px; background:linear-gradient(135deg,#a3eafb,#5579cd 45%,#fdadbc); border-color:#dcf9ff; box-shadow:inset 0 3px #fff8,0 8px 0 #25376d,0 15px 35px #082f6766; }
+  [data-game=tetris] .board-shell { border-radius:20px; padding:8px; background:linear-gradient(135deg,#b3f6ff,#6c7bdd 42%,#c37cef 73%,#ffc1de); border-color:#dcf9ff; box-shadow:inset 0 3px #fff8,0 8px 0 #25376d,0 15px 35px #082f6766,0 0 30px #a77bff4d; }
   [data-game=tetris] .board-shell::after { content:''; pointer-events:none; position:absolute; inset:2px; border:1px solid #fff8; border-radius:17px; }
   @media(max-height:500px) { .board-heading,.heading { padding:2px 6px; } .run-stats,.target,.progress { padding:4px 8px; } }
 }

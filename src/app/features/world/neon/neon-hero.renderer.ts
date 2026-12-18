@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { HeroAction, HeroRenderer } from '../../../shared/world/hero-renderer.interface';
 import { disposeObject } from '../gelly/gelly-models';
 
-/** A simple hovering robot with a luminous visor and articulated hands. */
+/** A hovering pearl-and-sapphire companion, with articulated hands and a recessed power core. */
 export class NeonHeroRenderer implements HeroRenderer {
   readonly mesh = new THREE.Group();
   readonly spawnY = .12;
@@ -17,12 +17,12 @@ export class NeonHeroRenderer implements HeroRenderer {
   private focused = false;
 
   build(scene: THREE.Scene): void {
-    // A pale, mostly diffuse shell stays legible without an environment map.
-    // Gentle emission preserves the silhouette on the unlit side and on mobile.
-    const shell = new THREE.MeshStandardMaterial({
-      color: 0xb9dfed, metalness: .12, roughness: .48,
-      emissive: 0x488ba6, emissiveIntensity: .38,
+    // Pearl clearcoat catches the environment while a dark chassis gives the silhouette depth.
+    const shell = new THREE.MeshPhysicalMaterial({
+      color: 0xb0d3e5, metalness: .18, roughness: .26, clearcoat: .85, clearcoatRoughness: .2,
     });
+    const chassis = new THREE.MeshStandardMaterial({ color: 0x214665, metalness: .35, roughness: .3 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xe3bc78, metalness: .6, roughness: .3 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x030b1b, metalness: .4, roughness: .2 });
     const cyan = new THREE.MeshBasicMaterial({ color: 0x62faff });
     const pink = new THREE.MeshBasicMaterial({ color: 0xff55cd });
@@ -32,6 +32,7 @@ export class NeonHeroRenderer implements HeroRenderer {
     };
     this.mesh.add(this.body);
     box(this.body, [1.75, 1.55, 1.25], [0, 1.7, 0], shell);
+    box(this.body, [1.57, 1.31, .12], [0, 1.7, -.65], chassis);
     box(this.body, [1.5, .95, .1], [0, 1.78, .65], cyan);
     box(this.body, [1.39, .84, .12], [0, 1.78, .69], dark);
     for (const side of [-1, 1]) {
@@ -39,6 +40,10 @@ export class NeonHeroRenderer implements HeroRenderer {
       const hand = new THREE.Group(); hand.position.set(side * 1.05, 1.55, 0); this.body.add(hand);
       box(hand, [.32, .65, .45], [0, -.2, 0], shell);
       box(hand, [.34, .12, .47], [0, -.36, 0], pink); this.hands.push(hand);
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .14, 20), chassis);
+      ear.rotation.z = Math.PI / 2; ear.position.set(side * .92, 1.99, 0); this.body.add(ear);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .15, 20), gold);
+      cap.rotation.z = Math.PI / 2; cap.position.copy(ear.position); cap.position.x += side * .025; this.body.add(cap);
     }
     box(this.body, [.28, .06, .08], [0, 1.54, .78], cyan);
     box(this.body, [1.2, .12, .7], [0, 1.04, 0], cyan);
@@ -51,8 +56,14 @@ export class NeonHeroRenderer implements HeroRenderer {
       box(this.body, [.07, 1.08, .06], [side * .76, 1.72, -.65], cyan);
     }
     // Rear power core keeps the silhouette readable from the following camera.
-    box(this.body, [.56, .56, .1], [0, 1.7, -.65], cyan);
-    box(this.body, [.32, .32, .12], [0, 1.7, -.7], dark);
+    const core = new THREE.Mesh(new THREE.TorusGeometry(.28, .075, 10, 32), gold);
+    core.position.set(0, 1.72, -.75); this.body.add(core);
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(.2, 20, 12), cyan);
+    lens.scale.z = .32; lens.position.set(0, 1.72, -.77); this.body.add(lens);
+    for (const side of [-1, 1]) {
+      box(this.body, [.22, .055, .05], [side * .47, 1.48, -.74], gold);
+      box(this.body, [.22, .055, .05], [side * .47, 1.61, -.74], chassis);
+    }
     this.halo.rotation.x = -Math.PI / 2; this.halo.position.y = .03;
     this.mesh.add(this.halo); scene.add(this.mesh);
   }

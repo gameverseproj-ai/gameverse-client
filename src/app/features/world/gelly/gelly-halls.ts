@@ -4,9 +4,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Purpose-built architecture: distinct materials, rounded masonry, readable icons.
 const rounded = new RoundedBoxGeometry(1, 1, 1, 2, .09);
 const sphere = new THREE.SphereGeometry(1, 24, 16);
-const materials = new Map<number, THREE.MeshStandardMaterial>();
-function material(color: number): THREE.MeshStandardMaterial {
-  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: .32, metalness: .02 }));
+const materials = new Map<number, THREE.MeshPhysicalMaterial>();
+function material(color: number): THREE.MeshPhysicalMaterial {
+  if (!materials.has(color)) materials.set(color, new THREE.MeshPhysicalMaterial({ color, roughness: .44, metalness: 0, clearcoat: .22, clearcoatRoughness: .34, envMapIntensity: .65 }));
   return materials.get(color)!;
 }
 function mesh(g: THREE.Object3D, geometry: THREE.BufferGeometry, mat: THREE.Material, pos: number[], scale = [1, 1, 1]): THREE.Mesh {
@@ -98,6 +98,21 @@ function walls(g: THREE.Group, w: number, h: number, d: number, y: number, palet
   box(g, palette[1], [0, y + h, 0], [w + .45, .28, d + .45]);
 }
 
+/** Low sculpted planters soften the join between masonry and the garden. */
+function planter(g: THREE.Group, x: number, z: number, leaf: number, trim: number): void {
+  box(g, trim, [x, .22, z], [1.35, .4, .95]);
+  box(g, 0x42594d, [x, .42, z], [1.15, .1, .76]);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.39996;
+    const l = ball(g, leaf, [x + Math.cos(a) * .32, .66 + i % 2 * .12, z + Math.sin(a) * .22], [.2, .37, .14]);
+    l.rotation.z = Math.cos(a) * .45; l.rotation.x = Math.sin(a) * .4;
+  }
+}
+function cornice(g: THREE.Group, width: number, depth: number, y: number, color: number): void {
+  box(g, color, [0, y, depth / 2], [width, .16, .22]);
+  for (const side of [-1, 1]) box(g, color, [side * width / 2, y, 0], [.22, .16, depth]);
+}
+
 export function buildSnakeHall(): THREE.Group {
   const g = new THREE.Group();
   cylinder(g, 0x275c42, [0, .25, 0], 4.8, .5);
@@ -136,6 +151,9 @@ export function buildSnakeHall(): THREE.Group {
   for(const side of [-1,1]){mesh(g,new THREE.ConeGeometry(.16,.38,12),material(0xfff2ce),[side*.65,10.2,2.65]).rotation.z=Math.PI;
     lantern(g,side*2.7,1.8,4.05,0xc7b969);window(g,side*2.2,6.1,2.95,0xc7b969);}
   jewel(g,0,7.1,3.8,0x88f276);
+  for (const side of [-1, 1]) planter(g, side * 2.7, 3.6, 0xa2cd76, 0xc4c094);
+  const roofRim = mesh(g, new THREE.TorusGeometry(3.65, .14, 8, 56), material(0xc6d494), [0, 6.35, 0]);
+  roofRim.rotation.x = Math.PI / 2;
   portal(g, 4.42, 0x8fff42, 0x81aa39); plaque(g, 'SNAKE HALL', 4.7, 5.15, 4.45, 0xd4cb75);
   return g;
 }
@@ -158,6 +176,10 @@ export function buildTemple(): THREE.Group {
   const crystal = mesh(g, new THREE.OctahedronGeometry(1.1), glow(0xffa92f, .65), [0, 11.35, 0], [.85, 1.65, .85]);
   crystal.userData['spin'] = .5; crystal.userData['floatY'] = 11.35;
   const halo = mesh(g, new THREE.TorusGeometry(1.45, .035, 6, 48), glow(0xffdc6a), [0, 10.15, 0]); halo.rotation.x = Math.PI / 2;
+  // Turquoise ceramic insets break up the golden facade without noisy extra ornament.
+  for (const side of [-1, 1]) planter(g, side * 4.1, 3.3, 0x6fb4a0, 0xe7b66a);
+  cornice(g, 11.5, 8.3, .68, 0xffdf9b);
+  cornice(g, 8.5, 6.1, 5.2, 0xffdb89);
   portal(g, 4.28, 0xffb82e, 0xf4bd4b); plaque(g, '2048\nTEMPLE', 3.8, 5.2, 4.53, 0xfbd473);
   return g;
 }
@@ -186,6 +208,15 @@ export function buildFactory(): THREE.Group {
     const b = box(g, candy[(row + (side + 1)) % 4], [side * (3.5 + (row % 2) * .65), 1 + row * 1.15, 3.65], [.86, .86, .6]); b.rotation.z = .035 * side;
   }
   for (const x of [-3.1, 3.1]) for (const y of [2.4, 4.8]) window(g, x, y, 3.65, 0xa15abd);
+  cornice(g, 9.9, 7.1, .7, 0xb989d0);
+  cornice(g, 9.9, 7.1, 6.4, 0xc69ddd);
+  for (const side of [-1, 1]) planter(g, side * 3.2, 3.1, 0x82b5ae, 0xb989d0);
+  // A glazed fan window gives the factory a clear central roof detail.
+  mesh(g, new THREE.TorusGeometry(.75, .16, 8, 24), material(0xdbacd9), [0, 7.7, 3.1]);
+  mesh(g, new THREE.CircleGeometry(.66, 24), glow(0x7fd6e4, .35), [0, 7.7, 3.09]);
+  for (const angle of [-.7, 0, .7]) {
+    const rib = box(g, 0x8960b1, [0, 7.7, 3.19], [.09, 1.25, .08]); rib.rotation.z = angle;
+  }
   portal(g, 3.75, 0xe868ff, 0xa55bd6); plaque(g, 'TETRIS\nFACTORY', 4.4, 5.5, 4, 0xd570d7);
   return g;
 }
@@ -220,6 +251,9 @@ export function buildGym(): THREE.Group {
     tube(g, [new THREE.Vector3(side * 6.3, 2.55, 2.8), new THREE.Vector3(side * 6.3, 4.1, 2.8)], .035, material(0xd6a257));
     box(g, 0xffc248, [side * 6.3, 1.7, 3.31], [.42, .5, .08]);
   }
+  cornice(g, 9.7, 6.9, .7, 0xf4b56b);
+  cornice(g, 9.7, 6.9, 6.7, 0xf8c379);
+  for (const side of [-1, 1]) planter(g, side * 3.1, 2.95, 0x8fae77, 0xe3a36f);
   portal(g, 3.6, 0xff7629, 0xe49539); plaque(g, 'POWER\nGYM', 4.1, 5.55, 3.85, 0xffc359);
   return g;
 }

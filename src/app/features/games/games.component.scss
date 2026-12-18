@@ -3,6 +3,13 @@
 .games {
   @include container;
   padding-block: var(--spacing-2xl);
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 12% 5%, #9164ef24, transparent 45%), radial-gradient(ellipse at 90% 35%, #40daca15, transparent 50%);
+  }
 
   &__header {
     display: flex;
@@ -14,12 +21,15 @@
 
     h1 {
       font-size: 2rem;
-      font-weight: 700;
+      font-weight: 900;
+      letter-spacing: -.8px;
+      text-shadow: 0 3px 0 #30245333;
     }
   }
 
   &__search {
-    background: var(--color-surface-elevated);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--color-surface-elevated) 90%, #a082e9), var(--color-surface-elevated));
+    box-shadow: inset 0 1px #ffffff20, 0 4px 14px #11142a15;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     color: var(--color-text);

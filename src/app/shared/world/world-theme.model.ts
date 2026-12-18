@@ -31,7 +31,13 @@ export interface WorldThemeHemisphereLight {
 export interface WorldTheme {
   readonly id: string;
   readonly worldId: string;
-  readonly sky?: { top: number; middle: number; bottom: number; haze: number; clouds?: boolean };
+  readonly sky?: {
+    top: number; middle: number; bottom: number; haze: number;
+    panorama: string;
+    /** Texture coordinates of the forward bearing and the geometric horizon. */
+    center: number; horizon: number;
+  };
+  readonly rimLight?: WorldThemeLight;
   readonly clearColor: number;
   readonly fogColor: number;
   readonly fogDensity: number;

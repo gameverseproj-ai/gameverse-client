@@ -1,6 +1,4 @@
-// Every hall shares one twilight sky: deep indigo above, a warm horizon tinted by the hall's accent,
-// drifting clouds and slow stars. Boards and buttons are sculpted toys: soft corners, inset highlights
-// and a solid bottom shadow, matching the Gelly World art bible.
+// Each hall has a distinct jewel palette; the center stays quiet for the board.
 :host { display: block; color: #fff6ff; --game-accent: #b8f6d9; --game-glow: #4fd9a4; --game-deep: #1d6b56; --game-ink: #173a30; font-family: 'Nunito', 'Trebuchet MS', system-ui, sans-serif; }
 [data-game=snake] { --game-accent: #b8f6d9; --game-glow: #4fd9a4; --game-deep: #1d6b56; --game-ink: #173a30; }
 [data-game='2048'] { --game-accent: #ffda92; --game-glow: #ffb24a; --game-deep: #9a5a1f; --game-ink: #4a2d10; }
@@ -18,14 +16,14 @@
   isolation: isolate;
 }
 // Scene illustrations are static, decoded once, and do not add animation work on phones.
-.game-shell::before { content:''; position:absolute; inset:0; z-index:-2; pointer-events:none; background:var(--game-landscape) center/cover no-repeat; }
-.game-shell::after { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(180deg,#09252c70,transparent 24%,transparent 72%,#09252c99); }
+.game-shell::before { content:''; position:absolute; inset:0; z-index:-2; pointer-events:none; background:var(--game-landscape) center/cover no-repeat; filter:saturate(1.12) brightness(1.04); }
+.game-shell::after { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(ellipse at 50% 105%,color-mix(in srgb,var(--game-glow) 28%,transparent),transparent 60%),linear-gradient(180deg,#101a4352,transparent 25%,transparent 72%,#101a436b); }
 [data-game=snake] { --game-landscape:url('/assets/arcade-art/snake-garden-v2.jpg'); --game-accent:#b9ff69; --game-glow:#26d998; --game-deep:#15654f; --game-ink:#12412c; --game-panel:#123d39; }
-[data-game='2048'] { --game-landscape:url('/assets/arcade-art/temple-v2.jpg'); --game-accent:#ffe49a; --game-glow:#ffb84b; --game-deep:#975029; --game-ink:#532a1b; --game-panel:#433047; }
-[data-game=tetris] { --game-landscape:url('/assets/arcade-art/factory-v2.jpg'); --game-accent:#7ef2ff; --game-glow:#4977ff; --game-deep:#2754ac; --game-ink:#183666; --game-panel:#202b60; }
-[data-game=power] { --game-landscape:url('/assets/arcade-art/gym-v2.jpg'); --game-accent:#ffd578; --game-glow:#ff7558; --game-deep:#a44332; --game-ink:#542717; --game-panel:#153f51; }
+[data-game='2048'] { --game-landscape:url('/assets/arcade-art/temple-v2.jpg'); --game-accent:#ffe99c; --game-glow:#ffb12e; --game-deep:#975029; --game-ink:#532a1b; --game-panel:#433047; }
+[data-game=tetris] { --game-landscape:url('/assets/arcade-art/factory-v2.jpg'); --game-accent:#89f8ff; --game-glow:#9765ff; --game-deep:#2754ac; --game-ink:#183666; --game-panel:#202b60; }
+[data-game=power] { --game-landscape:url('/assets/arcade-art/gym-v2.jpg'); --game-accent:#ffe083; --game-glow:#ff7454; --game-deep:#a44332; --game-ink:#542717; --game-panel:#153f51; }
 
-header { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 76px 6px 16px; box-sizing: border-box; border-bottom: 1px solid #ffffff14; background: linear-gradient(180deg, #0c263cd9, #0c263c99); backdrop-filter:blur(12px); }
+header { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 76px 6px 16px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb,var(--game-accent) 35%,transparent); background: linear-gradient(180deg, #152440ed, #14223ab8); box-shadow:0 5px 24px #11163133,inset 0 -1px #fff1; backdrop-filter:blur(12px); }
 h1 { margin: 0; font-size: clamp(14px,2.6vw,20px); font-weight: 900; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff8ee; text-shadow: 0 2px 0 #2a1d4d, 0 3px 14px #0006; }
 nav { margin-inline-start: auto; display: flex; gap: 6px; }
 button,.exit {
@@ -36,7 +34,7 @@ button,.exit {
 }
 button:hover,.exit:hover { filter: brightness(1.12); }
 button:active,.exit:active { transform: translateY(3px); box-shadow: inset 0 2px 0 #ffffff33, 0 1px 0 #1b1440, 0 3px 8px #0005; }
-[aria-current=page] { color: var(--game-ink); background: linear-gradient(180deg, color-mix(in srgb, var(--game-accent) 80%, #fff), var(--game-accent)); border-color: #fff8; box-shadow: inset 0 2px 0 #ffffff88, 0 4px 0 var(--game-deep), 0 8px 16px #0005; }
+[aria-current=page] { color: var(--game-ink); background: linear-gradient(180deg, color-mix(in srgb, var(--game-accent) 80%, #fff), var(--game-accent)); border-color: #fff8; box-shadow: inset 0 2px 0 #ffffff88, 0 4px 0 var(--game-deep), 0 8px 16px #0005, 0 0 18px color-mix(in srgb,var(--game-glow) 30%,transparent); }
 button:focus-visible,a:focus-visible { outline: 3px solid var(--game-accent); outline-offset: 2px; }
 main { min-height: 0; container-type: size; position: relative; }
 .page { height: 100%; width: 100%; box-sizing: border-box; overflow: hidden; }

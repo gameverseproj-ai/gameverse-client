@@ -1,0 +1,7 @@
+Moon Garden v1 — generated for Jelly Snake with the built-in image_gen tool.
+Runtime image: moon-garden-v1.jpg (1254 × 1254, JPEG quality 87).
+The generated original is preserved under the tool's generated_images directory.
+No third-party artwork or reference images were supplied.
+
+Generation prompt:
+Use case: stylized-concept. Asset type: production square background for a top-down mobile snake game, not a mockup. A gorgeous enchanted miniature garden at blue hour, polished handcrafted 3D clay illustration, soft ambient occlusion, translucent mint leaves, mossy rounded stone edging, tiny coral pink flowers, luminous golden pollen, blue mushrooms, small lilac crystals. Perfectly overhead camera, orthographic flat square composition. CRITICAL LAYOUT: a large EMPTY flat dark teal moss lawn square occupies the central 84 percent of image width AND height, its boundaries at x=8%,92%, y=8%,92%. The lawn is uniform calm deep jade, unobstructed, very subtle soft mottled grass, NO objects or paths or rocks in this central square. Rich detailed rounded sculpted garden foliage and stones ONLY in the outer 8 percent border and corners, framing the playable lawn. A few larger leaves extend toward image edges, luxurious depth at the borders, warm peach rim light upper left, cool indigo shadows lower right. Crisp readable game art, tactile soft toy materials, elegant restrained saturation. No snakes, no characters, no grid, no text, no letters, no interface, no numbers, no watermark. Square image.

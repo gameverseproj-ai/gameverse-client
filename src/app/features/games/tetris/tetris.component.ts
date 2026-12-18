@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { GameShellComponent, GamePage } from '../../../shared/components/game-shell/game-shell.component';
 import { HallArtComponent } from '../../../shared/components/hall-art/hall-art.component';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -16,6 +17,7 @@ export class TetrisComponent implements OnDestroy {
   readonly gamePage = signal<GamePage>('play');
   changePage(page: GamePage): void { this.gamePage.set(page); if (page !== 'play') this.pause(); }
 
+  private readonly rewardFeedback = inject(RewardFeedbackService);
  private readonly api=inject(TETRIS_API);private readonly games=inject(GameFacade);private readonly zone=inject(NgZone);private readonly monetization=inject(MonetizationService);
  private readonly canvas=viewChild.required<ElementRef<HTMLCanvasElement>>('board');
  readonly data=signal<TetrisBootstrap|null>(null);readonly screen=signal<Screen>('loading');readonly error=signal('');readonly receipt=signal<TetrisReceipt|null>(null);
@@ -83,7 +85,7 @@ export class TetrisComponent implements OnDestroy {
   this.monetization.reach({point:MONETIZATION_POINTS.TETRIS_RUN_LOST,gameId:'tetris',runId:this.run.id,segment:this.run.segment,level:e.level});this.saveResult();
  }
  private saveResult(){if(!this.result)return;this.error.set('');this.retryAction='finish';this.screen.set('saving');this.games.bootstrap.set(null);this.request?.unsubscribe();
-  this.request=this.api.finishRun(this.result).pipe(timeout(10000),take(1)).subscribe({next:r=>{this.receipt.set(r);this.data.set(r.bootstrap);this.games.bootstrap.set(r.bootstrap);this.screen.set('over');if(r.earned)this.tone([523,659,784,1047],.12,.4);},error:()=>this.error.set('Your result has not been confirmed. Retry to save it without duplicate points.')});
+  this.request=this.api.finishRun(this.result).pipe(timeout(10000),take(1)).subscribe({next:r=>{this.receipt.set(r);this.data.set(r.bootstrap);this.games.bootstrap.set(r.bootstrap);this.screen.set('over');if(r.earned>0)this.rewardFeedback.celebrate({id:`tetris:${r.runId}`,title:'Reward',amount:r.earned,unit:'Tetris Points',theme:'tetris',sound:this.sound()});},error:()=>this.error.set('Your result has not been confirmed. Retry to save it without duplicate points.')});
  }
  retry(){if(this.retryAction==='finish')this.saveResult();else if(this.retryAction==='start')this.start();else this.load();}
  pause(){if(this.screen()==='playing'){this.engine?.pause();this.screen.set('paused');}this.repeats.clear();}
@@ -106,7 +108,7 @@ export class TetrisComponent implements OnDestroy {
  get progress(){return this.lines()%(this.run?.rules.linesPerLevel??this.data()?.settings.rules.linesPerLevel??10);}
  get target(){return this.run?.rules.linesPerLevel??this.data()?.settings.rules.linesPerLevel??10;}
  toggleSound(){if(this.soundBusy()||!this.data()||this.screen()==='saving')return;const enabled=!this.sound();this.soundBusy.set(true);this.soundError.set('');
-  this.soundRequest=this.api.saveSound(enabled).pipe(timeout(10000),take(1)).subscribe({next:d=>{this.sound.set(enabled);this.data.set(d);this.games.bootstrap.set(d);this.soundBusy.set(false);},error:()=>{this.soundBusy.set(false);this.soundError.set('Sound preference could not be saved.');}});}
+  this.soundRequest=this.api.saveSound(enabled).pipe(timeout(10000),take(1)).subscribe({next:d=>{this.sound.set(enabled);this.rewardFeedback.setSoundEnabled(enabled);this.data.set(d);this.games.bootstrap.set(d);this.soundBusy.set(false);},error:()=>{this.soundBusy.set(false);this.soundError.set('Sound preference could not be saved.');}});}
  private tone(notes:number[],spacing:number,duration:number){const audio=this.audio;if(!this.sound()||audio?.state!=='running')return;
   notes.forEach((note,i)=>{const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+i*spacing;osc.frequency.value=note;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.035,t+.008);gain.gain.exponentialRampToValueAtTime(.001,t+duration);osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+duration+.01);osc.onended=()=>{osc.disconnect();gain.disconnect();};});}
  ngOnDestroy(){this.disposed=true;if(this.raf)cancelAnimationFrame(this.raf);this.repeats.clear();this.request?.unsubscribe();this.soundRequest?.unsubscribe();void this.audio?.close().catch(()=>{});}

@@ -1,8 +1,10 @@
+import { SNAKE_CATALOG } from './snake.catalog';
 import { MONSTROCITY_CATALOG } from './monstrocity.catalog';
 import { TENNIS_CATALOG } from './tennis.catalog';
 // English source messages and their translations. Parameters use {0}, {1}, etc.
 export const CATALOG: Record<string, {ru: string; he: string; ar: string}> = {
   ...TENNIS_CATALOG,
+  ...SNAKE_CATALOG,
 "Sprint": {ru:"Спринт",he:"ספרינט",ar:"سباق"},
 "Back": {ru:"Назад",he:"חזרה",ar:"رجوع"},
 "Personal records":{"ru": "Личные рекорды", "he": "שיאים אישיים", "ar": "الأرقام الشخصية"},

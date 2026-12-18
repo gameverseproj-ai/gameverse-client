@@ -1,4 +1,4 @@
-<div class="art-scene"><img [src]="artSource" alt="" decoding="async" />
+<div class="art-scene" [attr.data-theme]="theme" aria-hidden="true"><img [src]="artSource" alt="" decoding="async" />
 <svg viewBox="0 0 400 215" aria-hidden="true" focusable="false">
  <defs>
   <linearGradient id="hall-rock" x2="0" y2="1"><stop stop-color="#9675d6"/><stop offset="1" stop-color="#2c2869"/></linearGradient>
@@ -12,6 +12,7 @@
  </defs>
  <ellipse cx="205" cy="122" rx="192" ry="96" fill="url(#hall-aura)"/>
  <g class="spark" fill="#ffe8af"><path d="m69 63 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="m322 27 2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/><circle cx="303" cy="101" r="2"/><circle cx="120" cy="32" r="2"/></g>
+ <ellipse class="orbit" cx="197" cy="164" rx="148" ry="35" fill="none" stroke="#ffe9b0" stroke-width="1.5" stroke-dasharray="3 16"/>
  <g class="float" filter="url(#hall-shadow)">
   <path d="M84 153Q198 115 310 151L285 180 248 183 219 205 190 195 163 200 133 179 107 177Z" fill="url(#hall-rock)" stroke="#ac8cea" stroke-width="2"/>
   <ellipse cx="197" cy="149" rx="113" ry="32" fill="#6253a4" stroke="#c0a1ed" stroke-width="3"/>

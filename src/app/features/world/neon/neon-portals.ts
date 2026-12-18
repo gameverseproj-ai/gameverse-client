@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GamePortal } from '../../../shared/world/game-portal.model';
 
-/** Compact racquet club: the existing entrance footprint, with Jelly-style readable architecture. */
+/** A pearl-and-sapphire racquet club, on the original walkable entrance footprint. */
 export const NEON_PORTALS: GamePortal[] = [{
   id: 'tennis', name: 'Tennis Island', route: '/games/tennis', available: true,
   position: [0, 0, -20], scale: [12, 11, 5], color: 0x49efff,
   buildGroup: () => {
     const group = new THREE.Group();
-    const shell = new THREE.MeshStandardMaterial({ color: 0x778da7, metalness: .08, roughness: .6 });
-    const teal = new THREE.MeshStandardMaterial({ color: 0x245366, roughness: .7 });
+    const shell = new THREE.MeshPhysicalMaterial({ color: 0x89b1c9, metalness: .22, roughness: .28, clearcoat: .7, clearcoatRoughness: .25 });
+    const teal = new THREE.MeshPhysicalMaterial({ color: 0x153b5d, roughness: .3, metalness: .25, clearcoat: .6 });
     const cyan = new THREE.MeshBasicMaterial({ color: 0x4cf1ff });
     const violet = new THREE.MeshBasicMaterial({ color: 0xb777ff });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xd5ba80, roughness: .28, metalness: .65 });
+    const window = new THREE.MeshPhysicalMaterial({ color: 0x0c708e, roughness: .18, metalness: .35, clearcoat: 1, emissive: 0x125f83, emissiveIntensity: .18 });
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -40,8 +42,17 @@ export const NEON_PORTALS: GamePortal[] = [{
     }
     // Broad segmented arch: small seams give the same chunky masonry rhythm as Jelly halls.
     for (let i = 0; i < 7; i++) {
-      const arch = add(new THREE.TorusGeometry(4.65, .67, 8, 8, Math.PI / 7 - .016), shell, 0, 5.15, 0);
+      const arch = add(new THREE.TorusGeometry(4.65, .67, 12, 12, Math.PI / 7 - .016), shell, 0, 5.15, 0);
       arch.rotation.z = i * Math.PI / 7 + .008; arch.scale.z = 3.3;
+    }
+    // Fine inner vaults and recessed fluted bays make the arch read as designed architecture.
+    add(new THREE.TorusGeometry(4.0, .09, 8, 48, Math.PI), brass, 0, 5.15, 1.86);
+    add(new THREE.TorusGeometry(3.86, .035, 6, 48, Math.PI), cyan, 0, 5.15, 1.92);
+    for (const side of [-1, 1]) {
+      box(1.35, 3.7, .14, side * 2.8, 2.85, 1.72, window);
+      for (let rib = 0; rib < 3; rib++) box(.065, 3.55, .12, side * (2.37 + rib * .4), 2.85, 1.84, brass);
+      box(.11, 4.6, .12, side * 3.86, 2.85, 1.9, cyan);
+      box(1.55, .16, .6, side * 2.8, .94, 1.9, shell);
     }
     // The portal sits in front of the wall; its animated surface uses the world's existing clock.
     const energy = new THREE.ShaderMaterial({
@@ -85,10 +96,11 @@ export const NEON_PORTALS: GamePortal[] = [{
 /** A proper laboratory pavilion: glowing sample towers flank its entrance. */
 NEON_PORTALS.push({id:'sort',name:'Sort Lab',route:'/games/sort',available:true,position:[24,0,8],scale:[7,10,11],entranceOffset:[-3.5,0],color:0xb98aff,buildGroup:()=>{
  const g=new THREE.Group();g.rotation.y=-Math.PI/2;
- const shell=new THREE.MeshStandardMaterial({color:0x74859f,roughness:.5,metalness:.2});
- const dark=new THREE.MeshStandardMaterial({color:0x192d48,roughness:.5,metalness:.25});
+ const shell=new THREE.MeshPhysicalMaterial({color:0x557baf,roughness:.28,metalness:.3,clearcoat:.7,clearcoatRoughness:.25});
+ const dark=new THREE.MeshPhysicalMaterial({color:0x182748,roughness:.32,metalness:.28,clearcoat:.5});
  const violet=new THREE.MeshBasicMaterial({color:0xb94dff});
  const cyan=new THREE.MeshBasicMaterial({color:0x00edff});
+ const trim=new THREE.MeshStandardMaterial({color:0xa8b8da,roughness:.26,metalness:.55});
  const add=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;};
  const box=(w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Material=shell)=>add(new RoundedBoxGeometry(w,h,d,2,.15),mat,x,y,z);
  box(11,.4,7,0,.2,0);box(10.5,.12,6.8,0,.44,0,violet);
@@ -103,7 +115,14 @@ NEON_PORTALS.push({id:'sort',name:'Sort Lab',route:'/games/sort',available:true,
   const glass=new THREE.MeshStandardMaterial({color:0xbbfaff,transparent:true,opacity:.22,roughness:.1,depthWrite:false});
   add(new THREE.CylinderGeometry(.7,.7,4,20,1,true),glass,side*3.8,3.25,3.04);
   box(.1,5.2,.12,side*5.1,3.5,3.05,cyan);
+  // Repeating inset vanes pick up side light and distinguish the laboratory wings.
+  for(let i=0;i<4;i++)box(.11,4.7,.2,side*(2.8+i*.62),3.5,-2.95,trim);
+  box(2.8,.18,6,side*3.8,.75,0,trim);
+  box(2.8,.14,5.95,side*3.8,5.9,0,violet);
  }
+ // A suspended sample halo is a quiet silhouette above the lab, not another light source.
+ const halo=add(new THREE.TorusGeometry(2.2,.07,8,48),cyan,0,7.8,-.5);halo.rotation.x=-Math.PI/3;
+ add(new THREE.TorusGeometry(2.35,.14,8,48),trim,0,7.8,-.58).rotation.x=-Math.PI/3;
  box(5.2,1,5.5,0,6.3,-.4);box(5.5,.18,5.8,0,6.9,-.4,violet);
  const shape=new THREE.Shape();shape.moveTo(-1.4,.5);shape.lineTo(-1.4,3.15);shape.absarc(0,3.15,1.4,Math.PI,0,true);shape.lineTo(1.4,.5);shape.closePath();
  const energy=new THREE.ShaderMaterial({uniforms:{t:{value:0}},vertexShader:'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float t;varying vec2 p;void main(){float w=.5+.5*sin(p.y*4.-t*2.+sin(p.x*3.));gl_FragColor=vec4(mix(vec3(.12,.1,.7),vec3(.2,.9,1.),w),1.);}'});

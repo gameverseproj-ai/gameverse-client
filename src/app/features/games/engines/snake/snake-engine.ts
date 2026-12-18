@@ -4,6 +4,7 @@ export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 export interface SnakeCell { x: number; y: number; }
 export interface SnakeState extends GameState {
   snake: SnakeCell[]; food: SnakeCell & { item: SnakeItem }; direction: Direction;
+  collision?: 'wall' | 'tail';
   gridSize: number; dead: boolean; won: boolean; collected: SnakeItemId[]; elapsedMs: number; tickMs: number; target: number; winLength: number;
 }
 const OPPOSITE: Record<Direction, Direction> = { UP:'DOWN', DOWN:'UP', LEFT:'RIGHT', RIGHT:'LEFT' };
@@ -50,6 +51,7 @@ export class SnakeEngine implements GameEngine<SnakeState> {
     const eats = head.x === s.food.x && head.y === s.food.y;
     const body = eats ? s.snake : s.snake.slice(0,-1);
     if (head.x<0 || head.y<0 || head.x>=s.gridSize || head.y>=s.gridSize || body.some(c=>c.x===head.x && c.y===head.y)) {
+      s.collision = head.x<0 || head.y<0 || head.x>=s.gridSize || head.y>=s.gridSize ? 'wall' : 'tail';
       s.dead = true; s.running = false; return;
     }
     s.snake.unshift(head); s.tick++;
@@ -64,7 +66,15 @@ export class SnakeEngine implements GameEngine<SnakeState> {
   private spawnFood(): void {
     const s=this.state, free:SnakeCell[]=[];
     for(let y=0;y<s.gridSize;y++)for(let x=0;x<s.gridSize;x++)if(!s.snake.some(c=>c.x===x&&c.y===y))free.push({x,y});
-    const cell=free[Math.min(free.length-1, Math.floor(this.random()*free.length))];
+    // The first reward is within a few deliberate moves, away from lethal edges.
+    // Subsequent treasures use the full board, preserving the run's spatial challenge.
+    const head=s.snake[0];
+    const nearby=!s.collected.length?free.filter(p=>{
+      const distance=Math.abs(p.x-head.x)+Math.abs(p.y-head.y);
+      return distance>=3&&distance<=5&&p.x>0&&p.y>0&&p.x<s.gridSize-1&&p.y<s.gridSize-1;
+    }):[];
+    const choices=nearby.length?nearby:free;
+    const cell=choices[Math.min(choices.length-1, Math.floor(this.random()*choices.length))];
     if (!cell) {s.won=true;s.running=false;return;}
     s.food={...cell,item:this.items[s.collected.length % this.items.length]};
   }

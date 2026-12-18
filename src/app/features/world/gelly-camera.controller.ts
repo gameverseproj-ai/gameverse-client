@@ -58,7 +58,8 @@ export class GellyCameraController {
       else this.anchor.lerp(position, 1 - Math.exp(-14 * dt));
       this.target.set(this.anchor.x - sx * Math.cos(this.pitchOffset) * 8.5, this.anchor.y + 4.5 + Math.sin(this.pitchOffset) * 8.5, this.anchor.z - sz * Math.cos(this.pitchOffset) * 8.5);
       this.camera.position.copy(this.target);
-      this.lookTarget.set(this.anchor.x + sx * 2, this.anchor.y + 1.8, this.anchor.z + sz * 2);
+      // Leave headroom for the skyline and keep the hero on the lower third.
+      this.lookTarget.set(this.anchor.x + sx * 2, this.anchor.y + 2.55, this.anchor.z + sz * 2);
     }
     if (this.mode === 'third-person') {
       this.pivot.copy(this.anchor).y += 1.8;

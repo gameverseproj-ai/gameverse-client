@@ -1,7 +1,8 @@
-import { Component, afterNextRender, signal } from '@angular/core';
+import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LeaderboardComponent } from '../../../shared/components/leaderboard/leaderboard.component';
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { SortAudio } from './sort-audio';
 import { Board, levelBoard, pour, won } from './sort-engine';
 @Component({ selector: 'app-sort', standalone: true, imports: [RouterLink, TranslatePipe, LeaderboardComponent], templateUrl: './sort.component.html', styleUrls: ['./sort.component.scss', './sort-lobby.scss', './sort-rewards.scss'] })
@@ -69,8 +70,11 @@ export class SortComponent {
     readonly sparks = Array.from({length: 10}, (_, i) => ({x: Math.cos(i * Math.PI / 5) * 80, y: Math.sin(i * Math.PI / 5) * 100}));
     readonly confetti = Array.from({length: 36}, (_, i) => ({x: (i * 47 % 100), drift: (i * 31 % 240) - 120, delay: (i % 6) * .08, color: i % 6}));
     private readonly audio = new SortAudio();
+    private readonly rewardFeedback = inject(RewardFeedbackService);
+    private readonly rewardSession = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    private rewardSequence = 0;
     private rewardTimer?: ReturnType<typeof setTimeout>;
-    toggleSound() { this.sound.update(v => !v); if(this.sound()) this.audio.unlock(); else this.audio.mute(); try { localStorage.setItem('gameverse.sort.sound', String(this.sound())); } catch {} }
+    toggleSound() { this.sound.update(v => !v); this.rewardFeedback.setSoundEnabled(this.sound()); if(this.sound()) this.audio.unlock(); else this.audio.mute(); try { localStorage.setItem('gameverse.sort.sound', String(this.sound())); } catch {} }
     private clearReward() { clearTimeout(this.rewardTimer); this.rewarded.set(-1); this.victory.set(false); }
     readonly slots = [0, 1, 2, 3];
     get complete() { return won(this.board()); }
@@ -139,9 +143,11 @@ export class SortComponent {
         this.later(()=>{
             this.flows.update(flows=>flows.filter(f=>f.id!==flow.id));this.pouring.set(this.flows()[0]?.from??-1);
             const completed=next[index].length===4&&next[index].every(c=>c===next[index][0]);
-            if(completed){this.rewarded.set(index);if(this.sound())this.audio.celebrate(this.complete&&this.flows().length===0);}
+            if(completed){this.rewarded.set(index);if(this.sound() && !this.complete)this.audio.celebrate(false);}
             if(this.complete&&this.flows().length===0){
-                this.victory.set(true);this.advanceTimer=setTimeout(()=>this.next(),650);
+                this.victory.set(true);
+                this.rewardFeedback.celebrate({ id: `sort:${this.rewardSession}:${++this.rewardSequence}`, title: 'Level complete', theme: 'sort', sound: this.sound() });
+                this.advanceTimer=setTimeout(()=>this.next(),650);
             }
             clearTimeout(this.rewardTimer);this.rewardTimer=setTimeout(()=>this.clearReward(),1800);
         },1500);

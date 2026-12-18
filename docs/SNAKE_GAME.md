@@ -108,3 +108,61 @@ Older completed receipts and balances remain intact. Unsettled runs started unde
 the old food-count contract can still submit their original result. New runs get
 `winLength`; settlement checks the pickup count derived from that run snapshot.
 The UI shows actual snake length rather than a short item quota.
+
+
+## Moonlit garden presentation (2026-11-29)
+
+Snake now owns its responsive presentation instead of using the shared hall chrome.
+Existing `?page=progress|help|leaderboard` links remain supported and opening these
+pages pauses the run. The production provider remains `HttpSnakeApi`; older mock
+notes above describe the contract test fixture, not the active app binding.
+
+The new artwork is `public/assets/snake/moon-garden-v1.jpg`. Its source prompt and
+provenance are recorded in the adjacent `ART_SOURCE.txt`. Runtime decoration,
+particles and the articulated jelly snake are drawn on Canvas. Gameplay coordinates
+occupy the central 84% of the square, leaving an 8% illustrated border on each side.
+Borders are outside the playable grid; a fine inner line marks the collision boundary.
+
+The lobby shows a breathing coiled portrait using the same renderer as gameplay.
+Starting and resuming now enter an `arming` state: the first valid arrow or swipe
+starts the simulation. Waiting does not accrue game time. Reversal is still rejected.
+Segment interpolation now starts from each segment's own previous cell, correcting
+the prior neck/body shortcut at corners. Feedback includes a travelling growth wave,
+pickup sparks, a rising points label, smooth head rotation, blinking, a leaf crest,
+a short collision sound and a restrained impact reaction.
+
+Settlement is sent immediately on death or victory. The result presentation waits
+at least 650 ms for the collision/celebration beat and requires a confirmed receipt.
+It never credits a speculative reward. Retries retain the original finish request.
+Reduced-motion mode removes decorative motion, shake, particles and counting delays.
+
+Six cosmetic flowers unlock every five confirmed lifetime pickups, derived from
+`progress.state.totalCollected`; there is no extra local balance or new backend field.
+During a run, newly earned flowers are previewed on the garden border. Permanent
+collection counts use acknowledged progress only. The existing 16×16 rules, server
+pace configuration, 64-cell victory goal, item values and one-life policy are unchanged.
+
+Validation:
+- `node scripts/check-snake.mjs`: game rules, progression and settlement contract.
+- `node scripts/check-snake-motion.mjs`: interpolation, corners, growth and rotation.
+- `ng test --watch=false --browsers=ChromeHeadless --include=src/app/features/games/snake/snake.component.spec.ts`:
+  arming, pause/resume, secondary-page input isolation, acknowledged settlement and retries.
+- `node scripts/check-i18n.mjs`: catalog and language regression checks.
+- Browser checks with the HTTP backend: pickup (15 points), growth, pause, swipe resume,
+  collision, replay and saved progress. Responsive screenshots are in `output/snake/`.
+
+
+### Follow-on pass: first reward and short goals
+
+The first treasure is chosen from free interior cells 3–5 Manhattan steps from the
+head (falling back to all free cells on unusual configurations). A safe breadcrumb
+path teaches the first turn without a tutorial modal; it disappears after the first
+pickup. Subsequent items still use the entire board. A BFS considers the body and
+initial direction without modifying simulation state.
+
+Three in-run trail achievements unlock at 3, 8 and 15 finds, followed by the existing
+server victory target. Thresholds beyond a supplied short level are omitted. These
+are presentation-only achievements, not additional currency or persistent quests.
+The final screen distinguishes wall and tail collisions and compares the score to
+the confirmed personal best captured before the run. A nearby first pickup and
+milestone boundaries are covered by `scripts/check-snake-motion.mjs`.

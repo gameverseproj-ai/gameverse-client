@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { ClientMonstrocityApi } from './monstrocity-client.api';
 import { syncDelay, shouldSampleInput } from './monstrocity-sync-policy';
 import { assistedAim } from './monstrocity-aim';
@@ -22,6 +23,8 @@ const memory = { getItem: (_: string) => null, setItem: (_: string, __: string) 
 @Component({ selector: 'app-monstrocity', standalone: true, imports: [RouterLink, TranslatePipe, MonstrocityMonsterComponent, MonstrocityAvatarComponent], providers: [{ provide: MONSTROCITY_API, useFactory: () => inject(MONSTROCITY_PREVIEW) ? new LocalMonstrocityApi(typeof localStorage === 'undefined' ? memory : localStorage) : new ClientMonstrocityApi(inject(HttpMonstrocityApi)) }], templateUrl: './monstrocity.component.html', styleUrls: ['./monstrocity-map.scss', './monstrocity-camera.scss', './monstrocity.component.scss', './monstrocity-combat.scss', './monstrocity-loot.scss'] })
 export class MonstrocityComponent {
     readonly api = inject(MONSTROCITY_API);
+    private readonly rewardFeedback = inject(RewardFeedbackService);
+    readonly sound = signal(true);
     private zone = inject(NgZone);
     readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
     readonly state = signal<Snapshot | null>(null);
@@ -131,7 +134,7 @@ export class MonstrocityComponent {
     private async init() {
         this.releaseMusic = this.sharedMusic.reserveSoundtrack();
         try {
-            try { this.musicMuted.set(localStorage.getItem('monstrocity.music-muted') === 'true'); } catch {}
+            try { this.musicMuted.set(localStorage.getItem('monstrocity.music-muted') === 'true'); this.sound.set(localStorage.getItem('gameverse.monstrocity.sound') !== 'false'); } catch {}
             const b = await this.api.bootstrap();
             if (this.disposed)
                 return;
@@ -176,7 +179,9 @@ export class MonstrocityComponent {
         }
         if (authoritative) { this.frames = []; this.motion.reset(); this.sequence = s.session?.lastAcceptedInputSequence ?? 0; }
         const rewards=authoritative ? [] : searchLoot(previous,s);
-        if(rewards.length){this.foundLoot.set(rewards);clearTimeout(this.lootTimer);this.lootTimer=window.setTimeout(()=>this.foundLoot.set([]),3200);}
+        if(rewards.length){
+            this.rewardFeedback.celebrate({ id: `monstrocity:loot:${s.run!.id}:${s.run!.revision}`, title: 'Found supplies', theme: 'monstrocity', sound: this.sound(), visual: false });
+            this.foundLoot.set(rewards);clearTimeout(this.lootTimer);this.lootTimer=window.setTimeout(()=>this.foundLoot.set([]),3200);}
         if(previous?.run?.id!==s.run?.id || s.run?.status==='dead'){this.foundLoot.set([]);clearTimeout(this.lootTimer);}
         this.motion.accept(s);
         this.state.set(s);
@@ -207,6 +212,7 @@ export class MonstrocityComponent {
     /** The code behind a generic failure, shown small under the message so a screenshot says what failed. */
     readonly errorDetail = signal('');
     private startMusic() { this.zone.runOutsideAngular(() => { void this.music.start(this.musicMuted()).catch(() => {}); }); }
+    toggleSound() { this.sound.update(value => !value); this.rewardFeedback.setSoundEnabled(this.sound()); try { localStorage.setItem('gameverse.monstrocity.sound', String(this.sound())); } catch {} }
     toggleMusic() { this.musicMuted.update(v => !v); this.music.mute(this.musicMuted()); this.startMusic(); try { localStorage.setItem('monstrocity.music-muted', String(this.musicMuted())); } catch {} }
     async begin() { this.startMusic(); if (this.busy() || this.loading() || !!this.error())
         return; this.prefs.setAvatar(this.hero(), this.api.local); this.busy.set(true); this.error.set(''); try {

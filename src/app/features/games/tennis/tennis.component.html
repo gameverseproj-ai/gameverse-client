@@ -29,6 +29,7 @@
     <div class="brand">
       <small>{{ "Neon World" | t }}</small><strong>{{ "Tennis Island" | t }}<span>✦</span></strong>
     </div>
+    <button class="reward-sound" (click)="toggleSound()" [attr.aria-pressed]="sound()" [attr.aria-label]="'Sound effects' | t" [title]="(sound() ? 'Sound on ♫' : 'Sound off') | t">{{ sound() ? '♫' : '♫ ×' }}</button>
     <span class="demo">{{ (api.mock ? "Local demo" : "Online") | t }}</span>
   </header>
   @if (toast()) {
@@ -121,8 +122,8 @@
       </button>
     </div>
     @if (state()?.phase === "finished") {
-      <div class="match-overlay">
-        <span>✦</span>
+      <div class="match-overlay reward-result">
+        <span class="reward-emblem" aria-hidden="true">✦</span>
         <h2>
           {{
             ((state()?.score ?? 0) > (state()?.rivalScore ?? 0)

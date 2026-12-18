@@ -1,3 +1,4 @@
+import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { GameShellComponent, GamePage } from '../../../shared/components/game-shell/game-shell.component';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { Component, HostListener, OnDestroy, afterNextRender, inject, signal, viewChild } from '@angular/core';
@@ -15,6 +16,7 @@ import { PowerAudio } from './power-audio';
 export class PowerComponent implements OnDestroy {
   readonly gamePage = signal<GamePage>('play');
   changePage(page: GamePage): void { this.gamePage.set(page); if(page !== 'play') this.cancel(); }
+  private readonly rewardFeedback = inject(RewardFeedbackService);
   private readonly api = inject(MockPowerApi);
   private readonly games = inject(GameFacade);
   readonly state = signal<PowerState | null>(null);
@@ -60,7 +62,7 @@ export class PowerComponent implements OnDestroy {
   private loading = false;
   load(): void { this.error.set(''); this.loading = true; this.api.getBootstrap().subscribe({ next: data => { this.loading = false; this.exercises.set(data.settings.rules.exercises); if (!this.selectedExercise) this.exercise.set(this.exercises()[0]?.index ?? 0); this.state.set(data.progress.state); this.games.bootstrap.set(data); }, error: () => { this.loading = false; this.error.set('Could not load saved progress. Check browser storage and retry.'); } }); }
   switchMode(mode: 'battle' | 'machine' | 'gym'): void { this.cancel(); this.mode.set(mode); this.audio.unlock(); if (mode === 'gym') this.audio.gym(); this.feedback.set(mode === 'gym' ? 'Complete each set to permanently increase your strength.' : 'Pull down to wind up, steer your fist, then release to punch.'); if (this.state()) this.load(); }
-  toggleSound(): void { this.sound.update(value => !value); this.audio.enabled = this.sound(); if (this.sound()) this.audio.unlock(); }
+  toggleSound(): void { this.sound.update(value => !value); this.audio.enabled = this.sound(); this.rewardFeedback.setSoundEnabled(this.sound()); if (this.sound()) this.audio.unlock(); }
   grab(): void { this.meterResult.set(null); this.audio.unlock(); this.audio.pull(); }
   strike(gesture: PunchGesture): void {
     if (!this.state() || this.locked() || this.error() || this.mode() === 'gym') return;
@@ -76,15 +78,23 @@ export class PowerComponent implements OnDestroy {
         if (mode === 'machine') this.meterResult.set(result);
         const quality = hit === 0 ? 'Miss! Aim at the center of the dummy.' : hit >= result.maxDamage * .95 ? 'POWER HIT!' : 'Good hit!';
         this.feedback.set(mode === 'machine' ? `${quality} ${result.points} points${result.points > before.best ? ' · NEW RECORD!' : ''}` : after.stage > before.stage ? `${this.faceName(before.stage)} knocked out! Level ${after.stage} unlocked.` : hit ? `${quality} −${hit} HP` : quality);
-        if (after.stage > before.stage || after.best > before.best) this.audio.reward();
+        if (after.stage > before.stage) this.rewardFeedback.celebrate({ id: `power:stage:${after.stage}:${after.wins}`, title: 'Level complete', theme: 'power', sound: this.sound() });
+        else if (after.best > before.best) this.rewardFeedback.celebrate({ id: `power:record:${after.best}`, title: 'New personal best', theme: 'power', sound: this.sound() });
       });
     }, 140);
   }
   private faceName(stage: number): string { return this.faces[(stage - 1) % this.faces.length].name; }
   rep(index: number): void {
     if (this.locked() || this.error() || !this.state()) return;
-    this.audio.unlock(); this.animationRep.set(this.state()!.reps[index]); this.exercise.set(index); this.repPulse.update(value => value + 1); this.audio.rep(index % 3);
-    this.send({ type: 'rep', exercise: index }, after => { if (after.reps[index] === this.exercises().find(e => e.index === index)!.reps) this.audio.reward(); const exercise = this.exercises().find(e => e.index === index)!; this.feedback.set(after.reps[index] === exercise.reps ? `${exercise.name} complete! +${exercise.gain} permanent strength.` : `${exercise.name}: ${after.reps[index]} / ${exercise.reps}. Keep going!`); });
+    const before = this.state()!;
+    this.audio.unlock(); this.animationRep.set(before.reps[index]); this.exercise.set(index); this.repPulse.update(value => value + 1); this.audio.rep(index % 3);
+    this.send({ type: 'rep', exercise: index }, after => {
+      const exercise = this.exercises().find(e => e.index === index)!;
+      const gain = after.strength - before.strength;
+      if (after.reps[index] === exercise.reps && before.reps[index] < exercise.reps && gain > 0)
+        this.rewardFeedback.celebrate({ id: `power:set:${after.day}:${index}:${after.strength}`, title: '✓ Completed', amount: gain, unit: 'strength', theme: 'power', sound: this.sound() });
+      this.feedback.set(after.reps[index] === exercise.reps ? `${exercise.name} complete! +${exercise.gain} permanent strength.` : `${exercise.name}: ${after.reps[index]} / ${exercise.reps}. Keep going!`);
+    });
   }
   private send(action: PowerAction, done: (state: PowerState) => void): void {
     this.locked.set(true);

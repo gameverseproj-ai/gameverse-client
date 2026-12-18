@@ -4,24 +4,27 @@ import { WorldEnvironment } from '../../../shared/world/world-environment.interf
 import { WorldObstacle } from '../../../shared/world/world-obstacle.model';
 import { disposeObject } from '../gelly/gelly-models';
 
-/** A luminous archipelago: gardens, little shelters and suspended islands. */
+/** A ceramic garden district: layered architecture, inlaid promenades and suspended terraces. */
 export class NeonEnvironment implements WorldEnvironment {
   readonly obstacles: WorldObstacle[] = [];
   private readonly root = new THREE.Group();
   private readonly floating: THREE.Object3D[] = [];
   private readonly rotating: THREE.Object3D[] = [];
   private readonly pulses: THREE.Mesh[] = [];
-  private readonly stone = new THREE.MeshStandardMaterial({ color: 0x526780, roughness: .8, metalness: .05, emissive: 0x283c57, emissiveIntensity: .3 });
-  private readonly ceramic = new THREE.MeshStandardMaterial({ color: 0x8297b0, roughness: .6, emissive: 0x344663, emissiveIntensity: .25 });
-  private readonly teal = new THREE.MeshStandardMaterial({ color: 0x3b8791, roughness: .65, emissive: 0x184d5b, emissiveIntensity: .3 });
+  private readonly stone = new THREE.MeshStandardMaterial({ color: 0x172e49, roughness: .57, metalness: .22 });
+  private readonly ceramic = new THREE.MeshPhysicalMaterial({ color: 0x729bb9, roughness: .3, metalness: .18, clearcoat: .65, clearcoatRoughness: .25 });
+  private readonly teal = new THREE.MeshPhysicalMaterial({ color: 0x147c89, roughness: .32, metalness: .12, clearcoat: .5 });
   private readonly cyan = new THREE.MeshBasicMaterial({ color: 0x4cf1ff });
   private readonly pink = new THREE.MeshBasicMaterial({ color: 0xf15aff });
   private readonly ice = new THREE.MeshBasicMaterial({ color: 0x89cfff });
-  private readonly path = new THREE.MeshStandardMaterial({ color: 0x3c576d, roughness: .7, emissive: 0x20384c, emissiveIntensity: .25 });
+  private readonly path = new THREE.MeshStandardMaterial({ color: 0x23425d, roughness: .48, metalness: .2 });
+  private readonly inlay = new THREE.MeshStandardMaterial({ color: 0x41657b, roughness: .4, metalness: .45 });
+  private readonly brass = new THREE.MeshStandardMaterial({ color: 0xd7bf84, roughness: .3, metalness: .65 });
+  private readonly glass = new THREE.MeshPhysicalMaterial({ color: 0x24b7cb, roughness: .2, metalness: .25, clearcoat: 1, emissive: 0x147d91, emissiveIntensity: .18 });
 
   private mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z); mesh.receiveShadow = true; parent.add(mesh); return mesh;
+    mesh.position.set(x, y, z); mesh.receiveShadow = true; mesh.castShadow = !(material instanceof THREE.MeshBasicMaterial); parent.add(mesh); return mesh;
   }
 
   private ring(parent: THREE.Object3D, radius: number, x: number, y: number, z: number, material: THREE.Material): THREE.Mesh {
@@ -49,6 +52,8 @@ export class NeonEnvironment implements WorldEnvironment {
       fruit.scale.y = 1.3;
     }
     this.ring(tree, 1.05, 0, 2.7, 0, this.cyan);
+    const collar = this.mesh(tree, new THREE.CylinderGeometry(.4, .5, .25, 16), this.brass, 0, .12, 0);
+    collar.castShadow = false;
   }
 
   private shelter(parent: THREE.Object3D, x: number, y: number, z: number, scale = 1): void {
@@ -68,6 +73,15 @@ export class NeonEnvironment implements WorldEnvironment {
     }
     this.mesh(house, new THREE.SphereGeometry(.25, 16, 10), this.ice, 0, 4.62, 0);
     this.ring(house, 1.96, 0, .6, 0, this.pink);
+    // Recessed entrance and curved metal mullions give the pavilion a front and a scale.
+    this.mesh(house, new RoundedBoxGeometry(.8, 1.45, .16, 2, .12), this.stone, 0, 1.15, 2.01);
+    this.mesh(house, new RoundedBoxGeometry(.57, 1.22, .04, 2, .1), this.glass, 0, 1.18, 2.11);
+    this.mesh(house, new RoundedBoxGeometry(1.4, .15, .9, 2, .08), this.ceramic, 0, .31, 2.24);
+    for (const side of [-1, 1]) {
+      this.mesh(house, new THREE.CylinderGeometry(.035, .035, 1.9, 6), this.brass, side * .55, 1.45, 2.04);
+    }
+    // A dark reveal under the roof separates the three material layers.
+    this.ring(house, 2.06, 0, 2.83, 0, this.stone);
   }
 
   private island(x: number, y: number, z: number, radius: number, house: boolean): void {
@@ -97,11 +111,55 @@ export class NeonEnvironment implements WorldEnvironment {
     this.ring(this.root, 2.7, x, .33, z, material);
     for (let i = 0; i < 5; i++) {
       const angle = i * 2.4, height = 1.3 + i % 3 * .5;
-      const crystal = this.mesh(this.root, new THREE.OctahedronGeometry(1), i % 2 ? this.ceramic : material,
+      const crystal = this.mesh(this.root, new THREE.OctahedronGeometry(1), i % 2 ? this.ceramic : this.glass,
         x + Math.sin(angle) * 1.5, height * .65, z + Math.cos(angle) * 1.5);
       crystal.scale.set(.35, height, .35); crystal.rotation.z = Math.sin(i) * .2;
     }
+    this.plantBed(x, z);
     this.obstacles.push({ x, z, halfWidth: 2.8, halfDepth: 2.8 });
+  }
+
+  /** One draw call per material for the small foliage. It does not enter the walk corridors. */
+  private plantBed(x: number, z: number): void {
+    const leafGeometry = new THREE.SphereGeometry(1, 8, 6);
+    const leaves = new THREE.InstancedMesh(leafGeometry, this.teal, 18);
+    const tips = new THREE.InstancedMesh(new THREE.SphereGeometry(.1, 8, 6), this.brass, 6);
+    const matrix = new THREE.Object3D();
+    for (let i = 0; i < 18; i++) {
+      const angle = i * 2.39996, radius = 1.8 + (i % 3) * .16;
+      matrix.position.set(x + Math.cos(angle) * radius, .53 + i % 3 * .1, z + Math.sin(angle) * radius);
+      matrix.rotation.set(Math.sin(angle) * .6, angle, Math.cos(angle) * .6);
+      matrix.scale.set(.15, .45 + i % 4 * .07, .2);
+      matrix.updateMatrix(); leaves.setMatrixAt(i, matrix.matrix);
+      if (i < 6) {
+        matrix.position.y += .45; matrix.scale.setScalar(1); matrix.updateMatrix(); tips.setMatrixAt(i, matrix.matrix);
+      }
+    }
+    leaves.receiveShadow = true; leaves.castShadow = true;
+    this.root.add(leaves, tips);
+  }
+
+  /** Etched radial paving replaces a blank disc without adding colliders or a height step. */
+  private plazaDetails(): void {
+    const paving = new THREE.MeshStandardMaterial({ color: 0x2f536c, roughness: .48, metalness: .2 });
+    const sector = new THREE.RingGeometry(2.55, 6.2, 10, 1, .018, Math.PI / 6 - .036);
+    const tiles = new THREE.InstancedMesh(sector, paving, 12);
+    const matrix = new THREE.Object3D();
+    for (let i = 0; i < 12; i++) {
+      matrix.position.set(0, .045, 8); matrix.rotation.set(-Math.PI / 2, 0, i * Math.PI / 6);
+      matrix.updateMatrix(); tiles.setMatrixAt(i, matrix.matrix);
+    }
+    tiles.receiveShadow = true; this.root.add(tiles);
+    for (const radius of [2.48, 6.27]) this.ring(this.root, radius, 0, .06, 8, this.brass);
+    const center = this.mesh(this.root, new THREE.CircleGeometry(2.4, 48), this.stone, 0, .05, 8);
+    center.rotation.x = -Math.PI / 2;
+    const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(.08, .08, .025, 8), this.cyan, 24);
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12;
+      matrix.position.set(Math.cos(angle) * 6.55, .09, 8 + Math.sin(angle) * 6.55);
+      matrix.rotation.set(0, 0, 0); matrix.updateMatrix(); studs.setMatrixAt(i, matrix.matrix);
+    }
+    this.root.add(studs);
   }
 
   build(scene: THREE.Scene): void {
@@ -110,8 +168,10 @@ export class NeonEnvironment implements WorldEnvironment {
     plaza.rotation.x = -Math.PI / 2;
     this.ring(this.root, 6.8, 0, .07, 8, this.cyan);
     this.ring(this.root, 6.4, 0, .07, 8, this.ceramic);
+    this.plazaDetails();
+    const promenadeTile = new RoundedBoxGeometry(8, .06, 1.31, 2, .025);
     for (let i = 0; i < 13; i++) {
-      this.mesh(this.root, new THREE.BoxGeometry(8, .035, 1.55), this.path, 0, .045, 1 - i * 1.4);
+      this.mesh(this.root, promenadeTile, i % 3 ? this.path : this.inlay, 0, .045, 1 - i * 1.4);
       for (const side of [-1, 1]) this.mesh(this.root, new THREE.BoxGeometry(.15, .04, 1.15), i % 3 ? this.cyan : this.pink, side * 4.2, .08, 1 - i * 1.4);
     }
     // Straight radial promenade, clipped exactly to the central circle.
@@ -145,13 +205,15 @@ export class NeonEnvironment implements WorldEnvironment {
       for (let i = 0; i < 4; i++) {
         const x = side * 6, z = 4 - i * 6;
         this.mesh(this.root, new THREE.CylinderGeometry(.09, .15, 1.5, 6), this.ceramic, x, .75, z);
-        this.mesh(this.root, new THREE.IcosahedronGeometry(.3, 1), this.ice, x, 1.6, z);
+        this.mesh(this.root, new THREE.CylinderGeometry(.26, .32, .3, 12), this.stone, x, 1.55, z);
+        this.mesh(this.root, new THREE.SphereGeometry(.19, 12, 8), this.ice, x, 1.68, z);
+        this.ring(this.root, .27, x, 1.43, z, this.brass);
         this.obstacles.push({ x, z, halfWidth: .2, halfDepth: .2 });
       }
     }
     // A levitating orrery: a distinct landmark beside the main entrance.
     const orb = new THREE.Group(); orb.position.set(-20, 5, -31); this.root.add(orb);
-    this.mesh(orb, new THREE.SphereGeometry(1.6, 24, 16), this.teal, 0, 0, 0);
+    this.mesh(orb, new THREE.SphereGeometry(1.6, 24, 16), this.glass, 0, 0, 0);
     for (let i = 0; i < 3; i++) {
       const orbit = this.ring(orb, 2.4 + i * .6, 0, 0, 0, i % 2 ? this.pink : this.cyan);
       orbit.rotation.set(i * .7, i * .8, .4); this.rotating.push(orbit);
@@ -175,5 +237,8 @@ export class NeonEnvironment implements WorldEnvironment {
     this.floating.forEach((island, i) => island.position.y = island.userData['baseY'] + Math.sin(time * .55 + i) * .35);
     this.rotating.forEach((orbit, i) => orbit.rotation.y += delta * (.15 + i * .08));
   }
-  destroy(): void { disposeObject(this.root); this.root.removeFromParent(); }
+  destroy(): void {
+    this.root.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
+    disposeObject(this.root); this.root.removeFromParent();
+  }
 }

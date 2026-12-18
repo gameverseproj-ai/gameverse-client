@@ -1,6 +1,6 @@
 <app-game-shell gameId="2048" title="2048 Temple" (pageChange)="changePage($event)">
 <section gamePlay class="play" [attr.aria-label]="'2048 Temple game' | t">
-      <div class="board-heading"><div><h2>{{ 'Level {0}' | t: [level?.id ?? 1] }}</h2></div><div class="score"><small>{{ 'SCORE' | t }}</small><b>{{ (run?.score ?? 0) | t }}</b></div><button (click)="sound.set(!sound())" [attr.aria-pressed]="sound()" [attr.aria-label]="'Sound effects' | t">{{ (sound() ? '♫' : '♪') | t }}</button><button (click)="pause()" [disabled]="!active()" [attr.aria-label]="'Pause game' | t">Ⅱ</button></div>
+      <div class="board-heading"><div><h2>{{ 'Level {0}' | t: [level?.id ?? 1] }}</h2></div><div class="score"><small>{{ 'SCORE' | t }}</small><b>{{ (run?.score ?? 0) | t }}</b></div><button (click)="toggleSound()" [attr.aria-pressed]="sound()" [attr.aria-label]="'Sound effects' | t">{{ (sound() ? '♫' : '♪') | t }}</button><button (click)="pause()" [disabled]="!active()" [attr.aria-label]="'Pause game' | t">Ⅱ</button></div>
       <div #board class="board" tabindex="0" role="group" [attr.aria-label]="'2048 board. Arrow keys or WASD to move. Swipe on touch screens.' | t" [style.--size]="level?.gridSize ?? 4"
         (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerEnd($event)" (pointercancel)="pointerEnd($event)" (lostpointercapture)="pointerEnd($event)">
         @for (value of tiles; track $index; let cellIndex = $index) {

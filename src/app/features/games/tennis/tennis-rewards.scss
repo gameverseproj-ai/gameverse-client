@@ -1,0 +1,11 @@
+header > .reward-sound { flex:none; width:36px; height:36px; font-size:14px; color:#c4fff1; }
+.intro h1 { color:#f0fff5; text-shadow:0 3px 0 #173b50,0 0 35px #64f8db30; }
+.sports .selected { background:linear-gradient(145deg,#3a685bea,#203f55ed); border-color:#c8ff9f; box-shadow:inset 0 1px 0 #e8ffca66,0 0 20px #80fbdc26; }
+.training-orb { background:radial-gradient(circle at 30% 23%,#f7ffe8,#79f9d7 22%,#239bba 48%,#17335e 78%); box-shadow:0 0 40px #64eacc55,inset -8px -10px 20px #0b184e88,inset 3px 3px 4px #fff9; }
+.reward-result { border-color:#bbf9b68c; background:radial-gradient(ellipse at 50% 0,#376c6880,transparent 65%),linear-gradient(145deg,#163b46fa,#122744fa); box-shadow:inset 0 1px 0 #defff366,0 16px 60px #061b3baa,0 0 40px #4bf2c633; }
+.reward-result .reward-emblem { display:grid;place-items:center;width:68px;height:68px;margin:0 auto 12px;border-radius:22px;color:#fff7b6;background:linear-gradient(145deg,#70dbbc,#24788d);border:1px solid #dbffc488;text-shadow:0 3px 0 #5e641d;box-shadow:0 6px 0 #124257,0 0 28px #6bf4ba55;animation:tennis-reward .65s cubic-bezier(.2,.85,.3,1.2) both; }
+.reward-result .stats span { padding:10px 8px; background:#071f3655;border:1px solid #8ae1cf33;border-radius:12px; }
+.reward-result .stats b { color:#e4ffb1;text-shadow:0 0 15px #acff7b55;font-variant-numeric:tabular-nums; }
+@keyframes tennis-reward { from { opacity:0;transform:translateY(18px) scale(.6) rotate(-12deg); } to { opacity:1;transform:translateY(0) scale(1) rotate(0); } }
+@media(max-width:380px){header{gap:6px}.brand strong{font-size:12px}header > .reward-sound{width:32px;height:32px}.demo{padding:4px}}
+@media(prefers-reduced-motion:reduce){.reward-result .reward-emblem,.toast{animation:none}}

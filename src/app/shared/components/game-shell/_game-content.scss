@@ -4,7 +4,7 @@
 * { box-sizing:border-box; }
 button {
   font:inherit; font-weight:800; cursor:pointer; color:#fff6ff; min-height:44px; padding:8px 14px; touch-action:manipulation;
-  background:linear-gradient(180deg,#6b559d,#4a3878); border:1px solid #ffffff2e; border-radius:15px;
+  background:linear-gradient(165deg,#8870b5,#60458e 55%,#493575); border:1px solid #ffffff2e; border-radius:15px;
   box-shadow:inset 0 2px 0 #ffffff33, inset 0 -2px 0 #0000002a, 0 4px 0 #1b1440, 0 8px 16px #0005;
   transition:transform .12s, box-shadow .12s, filter .12s;
 }
@@ -44,7 +44,7 @@ canvas { width:100%; display:block; border-radius:19px; touch-action:none; box-s
   box-shadow:inset 0 3px 0 #ffffff99, inset 0 -2px 0 #0000001c, 0 5px 0 var(--game-deep), 0 12px 24px #0006, 0 0 24px color-mix(in srgb,var(--game-glow) 40%,transparent);
 }
 .primary:not(:disabled):active { box-shadow:inset 0 3px 0 #ffffff99, 0 1px 0 var(--game-deep), 0 4px 10px #0006; }
-.reward,.earned { font-size:34px; font-weight:900; color:var(--game-accent); margin:8px; animation:reward-pop .5s both; text-shadow:0 0 24px var(--game-glow), 0 3px 0 #2a1d4d; }
+.reward,.earned { font-size:34px; font-weight:900; color:var(--game-accent); margin:8px; animation:reward-pop .65s cubic-bezier(.16,1,.3,1) both; font-variant-numeric:tabular-nums; text-shadow:0 0 24px var(--game-glow), 0 3px 0 #2a1d4d; }
 .reward small,.earned small { display:block; font-size:11px; font-weight:700; text-shadow:none; color:#e6dcf3; }
 .saved { font-size:11px; }
 .score { text-align:center; } .score small { display:block; font-size:9px; letter-spacing:.6px; color:#d9cdeb; } .score b { font-size:20px; color:var(--game-accent); text-shadow:0 2px 0 #2a1d4d; }
@@ -55,7 +55,7 @@ canvas { width:100%; display:block; border-radius:19px; touch-action:none; box-s
 [gameProgress] strong { display:block; font-size:clamp(24px,5cqh,44px); font-weight:900; color:var(--game-accent); margin-top:8px; text-shadow:0 0 22px var(--game-glow), 0 3px 0 #2a1d4d; }
 [gameHelp] { max-width:480px; display:grid; gap:14px; } [gameHelp] p { margin:0; } [gameHelp] b { font-size:25px; color:var(--game-accent); display:block; margin-bottom:5px; text-shadow:0 0 18px var(--game-glow); }
 .pulse { animation:reward-pop 1s ease-in-out infinite alternate; }
-@keyframes reward-pop { from { opacity:.5; transform:scale(.85); } to { opacity:1; transform:scale(1); } }
+@keyframes reward-pop { 0% { opacity:0; transform:translateY(12px) scale(.68); } 65% { opacity:1; transform:translateY(-3px) scale(1.08); } 100% { opacity:1; transform:translateY(0) scale(1); } }
 @media(max-height:500px) { .play,.play-section { padding:4px 10px; gap:4px; } .symbol,.overlay-symbol,.overlay app-hall-art,.overlay-card app-hall-art { display:none; } .overlay p,.overlay-card p { margin:4px 0; font-size:11px; } .overlay h2,.overlay-card h2 { margin:4px 0; font-size:16px; } .overlay-card,.overlay>div { padding:10px 14px 14px; } [gameProgress]>div { padding:10px; } [gameHelp] { gap:6px; } }
 @media(max-height:700px) { .overlay app-hall-art,.overlay-card app-hall-art { max-width:170px; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; } }

@@ -22,3 +22,7 @@ progress::-webkit-progress-bar { background:transparent; } progress::-webkit-pro
 .error { padding:12px; border-radius:12px; background:#633443; font-size:12px; } .error button { margin-inline-start:10px; }
 .loading { margin:auto; }
 @media(max-height:500px) { .power-play { padding:4px 12px; gap:4px; } .modes { position:absolute; left:10px; top:8px; flex-direction:column; width:110px; } .arena { margin-inline-start:120px; } .arena-top { min-height:32px; } .arena-top button { min-height:32px; } .feedback { min-height:18px; max-height:30px; font-size:10px; } .exercise-catalog button { min-height:32px; } app-power-scene,app-power-training { padding:3px; border-radius:16px; } }
+
+.feedback.impact { animation:power-feedback .34s ease-out; color:#fff2b5; }
+@keyframes power-feedback { from { transform:translateY(5px); opacity:.45; } to { transform:none; opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .feedback.impact { animation:none; } }

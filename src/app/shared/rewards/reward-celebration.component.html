@@ -1,0 +1,35 @@
+<div class="announcement" role="status" aria-live="polite" aria-atomic="true">
+  @if (feedback.current(); as reward) {
+    {{ reward.title | t }}@if (reward.amount !== undefined) { : +{{ number(reward.amount) }} {{ reward.unit | t }} }
+  }
+</div>
+@for (reward of feedback.current() ? [feedback.current()!] : []; track reward.id) {
+  <div class="celebration" [attr.data-theme]="reward.theme" [class.still]="feedback.reducedMotion()" aria-hidden="true">
+    <div class="halo"></div>
+    <div class="particles">
+      @for (particle of particles; track particle.index) {
+        <i [style.--x]="particle.x + 'px'" [style.--y]="particle.y + 'px'" [style.animation-delay.ms]="particle.delay"></i>
+      }
+    </div>
+    <div class="reward-card">
+      <div class="medallion">
+        <svg viewBox="0 0 80 80" focusable="false">
+          <path class="cup-handles" d="M24 20H13v8c0 12 9 17 19 17m24-25h11v8c0 12-9 17-19 17" />
+          <path class="cup" d="M23 14h34v15c0 14-8 22-17 22S23 43 23 29Z" />
+          <path class="stem" d="M36 50h8v10h9v7H27v-7h9Z" />
+          <path class="star" d="m40 22 3.1 6.4 7.1 1-5.1 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5.1-5 7.1-1Z" />
+          <path class="glint" d="M28 18v11c0 5 1 8 3 11" />
+        </svg>
+        <span class="spark one">✦</span><span class="spark two">✦</span>
+      </div>
+      <div class="reward-copy">
+        <span class="eyebrow">{{ reward.title | t }}</span>
+        @if (reward.amount !== undefined) {
+          <strong class="amount" dir="ltr">+{{ number(displayed()) }}</strong>
+          @if (reward.unit) { <span class="unit">{{ reward.unit | t }}</span> }
+        } @else { <strong class="complete">✦ ✦ ✦</strong> }
+      </div>
+      <span class="shine"></span>
+    </div>
+  </div>
+}

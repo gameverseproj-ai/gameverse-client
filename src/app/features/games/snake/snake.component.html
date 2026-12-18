@@ -1,37 +1,83 @@
-<app-game-shell gameId="snake" title="Snake Hall" (pageChange)="changePage($event)">
-<section gamePlay class="play-section" [attr.aria-label]="'Jelly Snake game' | t">
-      <div class="board-heading"><div><h2>{{ 'Pace {0}' | t: [levelNumber] }}</h2></div><div class="board-tools"><span class="life" [attr.aria-label]="(screen() === 'lost' ? 'No lives remaining' : 'One life') | t">{{ (screen() === 'lost' ? '♡' : '♥') | t }}<small>{{ (screen() === 'lost' ? 0 : 1) | t }}</small></span><button (click)="toggleSound()" [disabled]="settingsBusy() || !data() || screen() === 'saving'" [attr.aria-pressed]="sound()" [attr.aria-label]="'Sound effects' | t">{{ (sound() ? '♫' : '♪') | t }}</button><button (click)="screen() === 'paused' ? resume() : pause()" [disabled]="screen() !== 'playing' && screen() !== 'paused'" [attr.aria-label]="'Pause or resume' | t">{{ (screen() === 'paused' ? '▶' : 'Ⅱ') | t }}</button></div></div>
-      <div class="board-shell">
-        <canvas #board tabindex="0" [attr.aria-label]="'Jelly Snake board. Use arrow keys or WASD to turn, Space to pause, or swipe on the board.' | t"
-          (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerEnd($event)" (pointercancel)="pointerEnd($event)" (lostpointercapture)="pointerEnd($event)"></canvas>
-        @for (reward of rewards(); track reward.id) {
-          <span class="bite-reward" [style.left.%]="reward.x" [style.top.%]="reward.y" aria-hidden="true">{{ '✦ +{0}' | t: [reward.points] }}<i>✧</i></span>
+<main class="snake-garden" [class.in-run]="screen()!=='ready'&&screen()!=='loading'" [class.is-won]="screen()==='won'">
+  <svg class="svg-library" aria-hidden="true"><defs>
+    <symbol id="snake-leaf" viewBox="0 0 24 24"><path d="M20 3C9 2 2 8 5 15s15 5 15-12Z"/><path d="m4 21 11-12"/></symbol>
+    <symbol id="snake-cup" viewBox="0 0 24 24"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v3q0 4 4 4m10-7h4v3q0 4-4 4M12 15v6m-5 0h10"/></symbol>
+    <symbol id="snake-volume" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5ZM15 8q5 4 0 8m3-11q8 7 0 14"/></symbol>
+  </defs></svg>
+  <header class="garden-header">
+    @if(gamePage()==='play'){<a class="round-button back" routerLink="/world" [queryParams]="{from:'snake'}" [attr.aria-label]="'Back to world'|t">←</a>}
+    @else{<button class="round-button back" (click)="changePage('play')" [attr.aria-label]="'Back to game'|t">←</button>}
+    <a class="wordmark" routerLink="/games/snake"><svg><use href="#snake-leaf"/></svg><span>GELLY<span class="wordmark-world"> WORLD</span></span></a>
+    <span class="chapter">{{'Moonlit garden'|t}}</span>
+  </header>
+
+  <div class="garden-layout" [hidden]="gamePage()!=='play'">
+    <section class="garden-intro">
+      <span class="eyebrow">{{'A little wild. A little magic.'|t}}</span>
+      <h1>Jelly<br><span>Snake</span><i aria-hidden="true">✦</i></h1>
+      <p>{{'A tiny explorer. A garden to bring to life.'|t}}</p>
+      <div class="garden-collection" [attr.aria-label]="'Your garden'|t">
+        <div class="collection-heading"><svg><use href="#snake-leaf"/></svg><span>{{'Your garden'|t}}</span><b>{{flowers}} / 6</b></div>
+        <div class="flowers">@for(f of bloomSlots;track f){<span class="flower" [class.bloomed]="f<flowers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b></b></span>}</div>
+        <small>{{(flowers===6?'Your garden is in bloom!':'A new flower every 5 finds.')|t}}</small>
+      </div>
+      <div class="intro-links"><button (click)="changePage('leaderboard')"><svg><use href="#snake-cup"/></svg>{{'Leaderboard'|t}}</button><button (click)="changePage('help')">{{'How to play'|t}} ↗</button></div>
+    </section>
+
+    <section class="game-stage" [attr.aria-label]="'Jelly Snake game'|t">
+      <div class="stage-hud">
+        <div class="pace"><span class="status-dot"></span>{{'Pace {0}'|t:[levelNumber]}}</div>
+        <div class="score" [attr.aria-label]="('Score'|t)+': '+score()"><svg><use href="#snake-leaf"/></svg><b>{{score()|t}}</b></div>
+        <div class="tools"><button class="round-button" (click)="toggleSound()" [disabled]="settingsBusy()||!data()||screen()==='saving'" [attr.aria-label]="'Sound effects'|t" [attr.aria-pressed]="sound()"><svg><use href="#snake-volume"/></svg>@if(!sound()){<span class="mute-line"></span>}</button><button class="round-button" (click)="screen()==='paused'?resume():pause()" [disabled]="!['playing','arming','paused'].includes(screen())" [attr.aria-label]="'Pause or resume'|t">{{screen()==='paused'?'▷':'Ⅱ'}}</button></div>
+      </div>
+      <div class="board-shell" [class.awaiting]="screen()==='arming'">
+        <canvas #board tabindex="0" [attr.aria-label]="'Jelly Snake board. Use arrow keys or WASD to turn, Space to pause, or swipe on the board.'|t" (pointerdown)="pointerDown($event)" (pointermove)="pointerMove($event)" (pointerup)="pointerEnd($event)" (pointercancel)="pointerEnd($event)" (lostpointercapture)="pointerEnd($event)"></canvas>
+        @for(reward of rewards();track reward.id){<span class="bite-reward" [style.left.%]="reward.x" [style.top.%]="reward.y" aria-hidden="true">+{{reward.points}}<i>✦</i></span>}
+        @if(milestone()&&screen()==='playing'){<div class="milestone" role="status">✦ {{milestoneTitle()|t}}</div>}
+        @if(screen()==='arming'){
+          <div class="first-move" aria-live="polite"><span class="swipe-demo" aria-hidden="true">{{firstDirections}}</span><strong>{{'Your move'|t}}</strong><small>{{'Swipe or press an arrow to begin'|t}}</small></div>
         }
-        @if (screen() !== 'playing') {
-          <div class="board-overlay" aria-live="polite">
+        @if(error()||!['playing','arming','saving'].includes(screen())){
+          <div class="board-overlay" [class.welcome]="screen()==='ready'&&!error()" [class.result]="screen()==='lost'||screen()==='won'" aria-live="polite">
             <div class="overlay-card">
-              @if (error()) {
-                <span class="overlay-symbol">☁</span><h2>{{ 'Connection error' | t }}</h2><p>{{ (error()) | t }}</p><button class="primary" (click)="retry()">{{ 'Try again ↗' | t }}</button>
-              } @else if (screen() === 'loading' || screen() === 'starting' || screen() === 'saving') {
-                <span class="overlay-symbol pulse">✦</span><h2>{{ (screen() === 'saving' ? 'Saving…' : 'Loading…') | t }}</h2>
-              } @else if (screen() === 'paused') {
-                <span class="overlay-symbol">☾</span><h2>{{ 'Paused' | t }}</h2><button class="primary" (click)="resume()">{{ 'Keep going ↗' | t }}</button>
-              } @else if (screen() === 'lost' || screen() === 'won') {
-                <span class="overlay-symbol">{{ (screen() === 'won' ? '✦' : '♡') | t }}</span><h2>{{ (screen() === 'won' ? 'Level complete' : 'Run complete') | t }}</h2>
-                @if (receipt(); as result) {<div class="earned">{{ '+{0}' | t: [displayedReward()] }}<small>{{ 'Snake Points' | t }}</small></div><p class="saved">{{ 'Saved · Balance {0}' | t: [result.balance] }}@if (result.bonus) { {{ '· Level bonus +{0}' | t: [result.bonus] }}}</p>}
-                <button class="primary" (click)="start()" [disabled]="settingsBusy()">{{ '{0} ↗' | t: [screen() === 'won' ? 'Next challenge' : 'Play again'] }}</button>
-              } @else {
-                <app-hall-art theme="snake" /><h2>{{ 'Snake Hall' | t }}</h2><p>{{ 'Grow to {0} cells — a quarter of the garden.' | t: [target] }}</p><button class="primary" (click)="start()" [disabled]="settingsBusy()">{{ 'Let’s play' | t }} <span>↗</span></button>
+              @if(error()){
+                <span class="result-symbol">☁</span><h2>{{'Connection error'|t}}</h2><p>{{error()|t}}</p><button class="primary" (click)="retry()">{{'Retry'|t}} ↗</button>
+              }@else if(screen()==='loading'||screen()==='starting'){
+                <span class="loading-leaf">✦</span><p>{{'Opening the garden…'|t}}</p>
+              }@else if(screen()==='paused'){
+                <span class="result-symbol">☾</span><h2>{{'Take a breath'|t}}</h2><button class="primary" (click)="resume()">{{'Keep going'|t}} <span>→</span></button><button class="quiet" (click)="changePage('help')">{{'How to play'|t}}</button>
+              }@else if(screen()==='lost'||screen()==='won'){
+                <span class="result-symbol" [class.victory]="screen()==='won'">{{screen()==='won'?'✿':'♡'}}</span>
+                <span class="eyebrow">{{(isNewBest?'New personal best':screen()==='won'?'Beautifully grown!':'A lovely little adventure')|t}}</span>
+                <h2>{{(screen()==='won'?'Garden complete':'One more wander?')|t}}</h2>
+                @if(receipt();as result){<div class="earned">+{{displayedReward()|t}}<small>{{'Snake Points'|t}}</small></div><p>{{'Treasures found: {0}'|t:[collected()]}}</p><div class="trail-medals">@for(step of trail.steps;track step.finds){<span [class.achieved]="collected()>=step.finds" [attr.aria-label]="(step.title|t)+': '+(collected()>=step.finds?'✓':'—')">✦</span>}</div>@if(screen()==='lost'){<small class="collision-hint">{{collisionHint|t}}</small>}}
+                <button class="primary" (click)="start()" [disabled]="settingsBusy()">{{(screen()==='won'?'Next challenge':'Play again')|t}} <span>→</span></button><button class="quiet" (click)="changePage('progress')">{{'Your garden'|t}} · {{flowers}} / 6</button>
+              }@else{
+                <span class="eyebrow">{{'Meet your little explorer'|t}}</span><h2>{{'Let curiosity lead.'|t}}</h2><button class="primary" (click)="start()" [disabled]="settingsBusy()">{{'Let’s play'|t}} <span>→</span></button><small class="welcome-note">{{'Collect treasures. Leave room to grow.'|t}}</small>
               }
             </div>
           </div>
         }
+        @if(screen()==='saving'&&!error()){<div class="settling" role="status">{{'Saving…'|t}}</div>}
       </div>
-      <div class="run-stats"><div><small>{{ 'THIS RUN' | t }}</small><strong>{{ (score()) | t }}<span>{{ 'SP' | t }}</span></strong></div><div class="collect-progress"><small>{{ 'SNAKE LENGTH' | t }} <b>{{ '{0} / {1}' | t: [snakeLength, target] }}</b></small><div class="progress-track"><i [style.width.%]="snakeLength / target * 100"></i></div></div><div><small>{{ 'PERSONAL BEST' | t }}</small><strong>{{ (data()?.progress?.bestScore ?? 0) | t }}</strong></div></div>
-
-      @if (settingsMessage()) {<p role="status">{{ (settingsMessage()) | t }}</p>}
-      <div class="dpad" [attr.aria-label]="'Touch direction controls' | t"><button (pointerdown)="steer('UP'); $event.preventDefault()" (click)="steer('UP')" [attr.aria-label]="'Turn up' | t">↑</button><div><button (pointerdown)="steer('LEFT'); $event.preventDefault()" (click)="steer('LEFT')" [attr.aria-label]="'Turn left' | t">←</button><button (pointerdown)="steer('DOWN'); $event.preventDefault()" (click)="steer('DOWN')" [attr.aria-label]="'Turn down' | t">↓</button><button (pointerdown)="steer('RIGHT'); $event.preventDefault()" (click)="steer('RIGHT')" [attr.aria-label]="'Turn right' | t">→</button></div></div>
+      @if(['playing','arming','paused'].includes(screen())){<div class="trail-goal"><span class="trail-emblem" aria-hidden="true">✦</span><div><span>{{(trail.next?.title??'Garden complete')|t}}</span><div class="trail-track"><i [style.width.%]="trail.fraction*100"></i></div></div><strong>{{collected()}}<small> / {{trail.target}}</small></strong></div>}
+      <div class="growth"><svg><use href="#snake-leaf"/></svg><div class="growth-track" role="progressbar" [attr.aria-label]="'SNAKE LENGTH'|t" [attr.aria-valuenow]="snakeLength" [attr.aria-valuemin]="0" [attr.aria-valuemax]="target"><i [style.width.%]="snakeLength/target*100"></i></div><span>{{snakeLength}} <small>/ {{target}}</small></span></div>
+      <div class="controls-row"><span class="control-hint">{{'Swipe to explore'|t}}<small>{{'or use the arrow keys'|t}}</small></span><div class="dpad" [attr.aria-label]="'Touch direction controls'|t">@for(d of directions;track d.id){<button (pointerdown)="steer(d.id);$event.preventDefault()" (click)="steer(d.id)" [disabled]="!['playing','arming'].includes(screen())" [attr.aria-label]="d.label|t">{{d.icon}}</button>}</div><button class="help-button" (click)="changePage('help')" [attr.aria-label]="'How to play'|t">?</button></div>
+      @if(settingsMessage()){<p role="status" class="settings-message">{{settingsMessage()|t}}</p>}
+      <button class="pocket-garden" (click)="changePage('progress')"><span>✿</span><div><b>{{'Your garden'|t}}</b><small>{{(flowers===6?'Your garden is in bloom!':'A new flower every 5 finds.')|t}}</small></div><strong>{{flowers}} / 6 <span>↗</span></strong></button>
     </section>
-<div gameProgress><div><small>{{ 'Snake Points' | t }}</small><strong>{{ data()?.progress?.state?.snakePoints ?? 0 }}</strong></div><div><small>{{ 'PERSONAL BEST' | t }}</small><strong>{{ data()?.progress?.bestScore ?? 0 }}</strong></div><div><small>{{ 'SNAKE LENGTH' | t }}</small><strong>{{ snakeLength }}</strong></div><div><small>{{ 'Pace' | t }}</small><strong>{{ levelNumber }}</strong></div></div>
-<div gameHelp><p><b aria-hidden="true">↑ ← ↓ →</b>{{ 'Arrow keys / WASD · Swipe to steer' | t }}</p><p><b aria-hidden="true">◆</b>{{ 'Collect items. Avoid walls and the tail.' | t }}</p></div>
-</app-game-shell>
+  </div>
+  @if(gamePage()!=='play'){
+    <section class="garden-panel">
+      <nav class="panel-tabs"><button (click)="changePage('help')" [attr.aria-current]="gamePage()==='help'?'page':null">{{'How to play'|t}}</button><button (click)="changePage('progress')" [attr.aria-current]="gamePage()==='progress'?'page':null">{{'Your garden'|t}}</button><button (click)="changePage('leaderboard')" [attr.aria-current]="gamePage()==='leaderboard'?'page':null">{{'Leaderboard'|t}}</button></nav><span class="eyebrow">JELLY SNAKE</span><h1>{{(gamePage()==='leaderboard'?'Leaderboard':gamePage()==='help'?'How to play':'Your garden')|t}}</h1>
+      @if(gamePage()==='leaderboard'){<app-leaderboard gameId="snake"/>}
+      @else if(gamePage()==='help'){
+        <div class="help-step"><b>↔</b><p>{{'Swipe or press an arrow to begin'|t}}</p></div><div class="help-step"><b>✦</b><p>{{'Collect treasures. Leave room to grow.'|t}}</p></div><div class="help-step"><b>↗</b><p>{{'Collect items. Avoid walls and the tail.'|t}}</p></div><div class="help-step"><b>✿</b><p>{{'A new flower every 5 finds.'|t}}</p></div><p>{{'Grow to {0} cells — a quarter of the garden.'|t:[target]}}</p>
+      }@else{
+        <div class="flowers large">@for(f of bloomSlots;track f){<span class="flower" [class.bloomed]="f<flowers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b></b></span>}</div><p>{{flowers}} / 6 · {{(flowers===6?'Your garden is in bloom!':'A new flower every 5 finds.')|t}}</p><dl><div><dt>{{'Snake Points'|t}}</dt><dd>{{data()?.progress?.state?.snakePoints??0}}</dd></div><div><dt>{{'PERSONAL BEST'|t}}</dt><dd>{{data()?.progress?.bestScore??0}}</dd></div><div><dt>{{'Pace'|t}}</dt><dd>{{levelNumber}}</dd></div></dl>
+      }
+      <button class="primary" (click)="changePage('play')">{{'Back to game'|t}} →</button>
+    </section>
+  }
+  <footer class="garden-footer"><span>✧</span> {{'Small adventures. A little wonder.'|t}} <span>✧</span></footer>
+</main>

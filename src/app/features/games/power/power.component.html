@@ -22,7 +22,7 @@
           @if (mode() === 'battle') { <div class="health"><span>{{ '{0} / {1} HP' | t: [s.hp, maxHp] }}</span><progress [value]="s.hp" [max]="maxHp" [attr.aria-label]="'Dummy health' | t"></progress></div> }
           @else { <div class="meter"><strong>{{ meterResult()?.points ?? 0 }}</strong><progress [value]="meterPercent" max="100" [attr.aria-label]="'Power meter' | t"></progress></div> }
         }
-        <div class="feedback" role="status" aria-live="polite">{{ feedback() | t }}</div>
+        <div class="feedback" [class.impact]="impact()" role="status" aria-live="polite">{{ feedback() | t }}</div>
       </section>
     } @else if (!error()) { <div class="loading pulse">{{ 'Loading…' | t }}</div> }
   </div>
