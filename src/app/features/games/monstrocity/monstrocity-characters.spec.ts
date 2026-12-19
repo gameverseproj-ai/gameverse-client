@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { createExplorer } from './monstrocity-explorer';
+import { createExplorer, posePerson } from './monstrocity-explorer';
 import { createCitizen,CITIZEN_STYLES } from './monstrocity-citizen';
 describe('Monstrocity character animation rigs',()=>{
  const materials=new Map<number,T.MeshStandardMaterial>();
@@ -8,6 +8,19 @@ describe('Monstrocity character animation rigs',()=>{
  it('keeps four articulated limbs and knee pivots after batching every character',()=>{
   const actors=[createExplorer(false,material),createExplorer(true,material),...CITIZEN_STYLES.map((_,i)=>createCitizen(i,material))];
   for(const actor of actors){
+   posePerson(actor,0,1,1);
+   const elbow=actor.getObjectByName('elbow')!;
+   const before=elbow.rotation.x;
+   posePerson(actor,Math.PI,1,2);
+   expect(elbow.rotation.x).not.toBeCloseTo(before);
+   let draws=0;
+   actor.traverse(o=>{
+    if(o instanceof T.Mesh){
+     draws++;
+     expect(o.geometry.getAttribute('uv').count).toEqual(o.geometry.getAttribute('position').count);
+    }
+   });
+   expect(draws).toBeLessThanOrEqual(11);
    const limbs=actor.children.filter(c=>c.name==='limb');expect(limbs.length).toBe(4);
    expect(limbs[1].getObjectByName('knee')).toBeDefined();expect(limbs[3].getObjectByName('knee')).toBeDefined();
    limbs.forEach((limb,i)=>{limb.rotation.x=Math.sin(i)*.8;const knee=limb.getObjectByName('knee');if(knee)knee.rotation.x=.7;});

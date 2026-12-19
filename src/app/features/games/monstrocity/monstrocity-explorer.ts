@@ -41,6 +41,16 @@ export function buildPerson(id:number,material:Factory,style:Style){
     function add(parent:T.Group,g:T.BufferGeometry,x:number,y:number,z:number,color:number,tile=-1,project?:(x:number,y:number,z:number)=>number[]){
         const pos=g.getAttribute('position'),uv=g.getAttribute('uv'),colors=[];
         const tint=new T.Color(color);
+        const locks=color===hair && tile===15;
+        if(locks){
+            tile=id===10?10:1;
+            tint.setHex(id===9||id===3||id===11?0xffe6cc:0xffffff);
+            if(id===9||id===3||id===11)tint.multiplyScalar(2.7);
+            project=(x,y,z)=>[.5+x*1.18,.104+.046*Math.sin(y*21+z*6)];
+        }
+        if(color===skin && tile<0){
+            tint.multiplyScalar(.68);
+        }
         if(tile===15)tint.multiplyScalar(4.4);
         if(tile===14)tint.multiplyScalar(1.88);
         for(let i=0;i<pos.count;i++){
@@ -74,10 +84,15 @@ export function buildPerson(id:number,material:Factory,style:Style){
     const fabric=hero?13:15, dye=hero?0xffffff:coat;
     shape(torso,[[0,-.11],[w,-.1],[w*.89,.08],[w*.8,.15],[w,.36],[w,.45],[.09,.535],[0,.54]],.64,dye,fabric);
     oval(root,0,.876,0,w*.92,.117,.139,pants,15);
-    oval(torso,0,.563,0,.077,.119,.075,skin);
+    oval(torso,0,.55,0,.069,.10,.067,skin);
     // Collar and scarf wrap from the shoulders over the chest.
     const bib=new T.SphereGeometry(1,24,14).scale(w*.94,.175,.103);
-    add(torso,bib,0,.405,.072,0xffffff,id,(x,y)=>[.5+.44*x/w,.855-y*.96]);
+    add(torso,bib,0,.401,.091,0xffffff,id,(x,y)=>[.5+.365*x/w,.862-y*.86]);
+    // A turned collar covers the neck seam, including the rear view.
+    for(let j=0;j<3;j++){
+        const fold=new T.TorusGeometry(.094+j*.009,.022,8,24).rotateX(Math.PI/2).scale(1,.94,.84);
+        add(torso,fold,0,.568-j*.022,0,hero?0xc77c31:coat,15);
+    }
     for(const s of [-1,1]){
         rope(torso,[[s*.085,.49,.136],[s*.066,.32,.153],[s*.046,.083,.134]],.012,hero?0xa3895f:trim,15);
         box(torso,s*w*.55,.129,.119,.105,.101,.029,dye,fabric);
@@ -106,15 +121,15 @@ export function buildPerson(id:number,material:Factory,style:Style){
         rope(torso,[[w,.443,-.02],[0,.257,.182],[-w,.016,.124]],.02,leather,14);
         box(torso,-w,-.031,.059,.17,.19,.099,0xffffff,12);
     }else if(accessory==='apron'){
-        box(torso,0,-.011,.175,w*1.53,.436,.032,trim,15);
-        box(torso,.032,-.048,.201,w*.94,.145,.019,coat,15);
+        box(torso,0,-.011,.212,w*1.53,.436,.032,trim,15);
+        box(torso,.032,-.048,.238,w*.94,.145,.019,coat,15);
     }else if(accessory==='vest'){
         for(const s of [-1,1])box(torso,s*w*.55,.181,.139,.132,.167,.052,trim,15);
     }else if(accessory==='scarf'||hat==='hood'){
         oval(torso,0,.421,-.119,w,.157,.094,coat,15);
     }
 
-    const head=joint(torso,'head',0,.754,.018);
+    const head=joint(torso,'head',0,.716,.034);
     // Shape the jaw and cheekbones and raise the nose bridge within the same
     // continuous mesh. Sample the portrait only on the forward hemisphere.
     const face=new T.SphereGeometry(1,48,36),pos=face.getAttribute('position');
@@ -130,10 +145,10 @@ export function buildPerson(id:number,material:Factory,style:Style){
     face.computeVertexNormals();
     add(head,face,0,0,0,0xffffff,id,(x,y,z)=>[(cx+(z<0?x*240:x*482))/314,(eye+9-y*492)/314]);
     for(const s of [-1,1])oval(head,s*.113,-.019,-.001,.017,.031,.021,skin);
-    oval(head,0,.037,-.052,.129,.156,.103,hair,15);
+    oval(head,0,.031,-.052,.129,.147,.103,hair,15);
     for(let j=-4;j<=4;j++){
         const a=j*.026;
-        rope(head,[[a*.48,.149,.023],[a,.123,-.077],[a*.96,.04,-.119+Math.abs(a)*.37],[a*.79,-.057,-.089]],.025,hair,15);
+        rope(head,[[a*.48,.134,.023],[a,.122,-.088],[a*.96,.04,-.132+Math.abs(a)*.37],[a*.79,-.079,-.096]],.025,hair,15);
     }
     if(hat==='cap'||hat==='beanie'||hat==='brim'){
         const hue=id===3?0xc99248:coat;
@@ -141,11 +156,18 @@ export function buildPerson(id:number,material:Factory,style:Style){
         oval(head,0,.092,hat==='cap'?.109:0,hat==='brim'?.212:.145,hat==='beanie'?.033:.014,hat==='brim'?.201:.137,hue,15);
         oval(head,0,.116,-.004,.144,.017,.145,hat==='brim'?leather:trim,15);
     }else{
-        for(let j=0;j<6;j++){
-            const x=(j-2.5)*.035;
-            oval(head,x,.132-Math.abs(x)*.34,.025,.045,.062,.085,hair,15,-.5);
+        oval(head,0,.121,-.017,.134,.066,.127,hair,15);
+        for(let j=0;j<9;j++){
+            const x=(j-4)*.026;
+            const part=Math.sin(j*.85)*.02;
+            oval(head,x,.141+part-Math.abs(x)*.31,.047,.031,.051,.061,hair,15,-.79+part*8);
         }
-        for(const s of [-1,1])oval(head,s*.109,.034,-.023,.029,hat==='bob'?.163:.081,.076,hair,15,s*.12);
+        for(const s of [-1,1]){
+            oval(head,s*.111,.038,-.027,.029,hat==='bob'?.163:.075,.083,hair,15,s*.12);
+            if(hat==='braid'||hat==='scarf'||hat==='bob'){
+                rope(head,[[s*.071,.141,.066],[s*.121,.079,.051],[s*.127,.004,.042],[s*.118,-.063,.065]],.013,hair,15);
+            }
+        }
         if(hat==='bun')oval(head,0,.112,-.145,.075,.082,.074,hair,15);
         if(hat==='braid'){
             for(let j=0;j<10;j++){
@@ -159,12 +181,16 @@ export function buildPerson(id:number,material:Factory,style:Style){
         const arm=joint(root,'limb',s*(w+.018),1.324);
         shape(arm,[[0,-.317],[.064,-.31],[.07,-.259],[.065,-.24],[.085,-.073],[.084,.01],[.065,.057],[0,.085]],1,dye,fabric);
         const elbow=joint(arm,'elbow',0,-.279);
-        shape(elbow,[[0,-.251],[.041,-.24],[.055,-.133],[.061,-.098],[.061,.012],[0,.036]],1,skin,-1);
+        shape(elbow,[[0,-.263],[.036,-.235],[.055,-.133],[.061,-.098],[.061,.012],[0,.036]],1,skin,-1);
         shape(elbow,[[.062,-.143],[.074,-.11],[.067,-.087],[.073,-.057],[.064,.01]],1,dye,fabric);
         shape(elbow,[[.065,-.139],[.068,-.114]],1,trim,15);
-        oval(elbow,0,-.264,0,.035,.064,.048,skin);
+        oval(elbow,0,-.264,0,.036,.064,.051,skin);
         for(let j=0;j<4;j++)oval(elbow,-s*.007,-.31,.029-j*.019,.018,.044-Math.abs(1.5-j)*.006,.011,skin);
         oval(elbow,-s*.023,-.274,.04,.019,.04,.018,skin);
+        if(hero){
+            shape(elbow,[[.044,-.234],[.047,-.188]],1,leather,14);
+            box(elbow,s*.044,-.209,.001,.012,.029,.029,brass);
+        }
         const leg=joint(root,'limb',s*.106,.904);
         shape(leg,[[0,-.452],[.071,-.428],[.079,-.389],[.074,-.356],[.097,-.192],[.107,-.06],[.092,.039],[0,.078]],1.08,pants);
         box(leg,s*.091,-.206,0,.034,.141,.111,pants,15);
@@ -174,7 +200,9 @@ export function buildPerson(id:number,material:Factory,style:Style){
         shape(knee,[[.073,-.402],[.07,-.318],[.081,-.244],[.079,-.196],[.087,-.195],[.084,-.165]],1,leather,14);
         box(knee,0,-.393,.049,.159,.119,.269,leather,14);
         box(knee,0,-.453,.052,.166,.043,.28,0x322722,14);
-        for(let j=0;j<4;j++)rope(knee,[[-.039,-.207-j*.035,.073],[0,-.222-j*.035,.081],[.039,-.208-j*.035,.073]],.004,trim);
+        shape(knee,[[.08,-.299],[.079,-.269]],1,0x55342a,14);
+        box(knee,s*.078,-.284,0,.011,.032,.037,brass);
+        for(let j=0;j<4;j++)rope(knee,[[-.039,-.207-j*.035,.076],[0,-.222-j*.035,.081],[.039,-.208-j*.035,.076]],.004,trim);
     }
     for(const [pivot,parts] of batches){
         const mesh=new T.Mesh(mergeGeometries(parts),cloth);
@@ -182,6 +210,8 @@ export function buildPerson(id:number,material:Factory,style:Style){
         pivot.add(mesh);
         parts.forEach(part=>part.dispose());
     }
+    if(id===0)root.scale.set(.94,.975,.94);
+    if(id===1)root.scale.set(1.02,1.035,1);
     root.userData['limbs']=root.children.filter(c=>c.name==='limb');
     root.userData['torso']=torso;
     root.userData['head']=head;
