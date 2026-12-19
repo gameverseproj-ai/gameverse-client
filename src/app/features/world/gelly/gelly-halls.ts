@@ -42,7 +42,7 @@ function portal(g: THREE.Group, z: number, color: number, stone: number): void {
     fragmentShader:`uniform float t;uniform vec3 color;varying vec2 p;
       void main(){vec2 q=(p-vec2(0.,1.65))/vec2(1.2,1.9);float r=length(q);
       float rings=.5+.5*sin(r*24.-t*1.8);float core=exp(-r*r*3.);
-      gl_FragColor=vec4(color*(.48+.25*rings+.55*core)+vec3(.16,.14,.10)*core,1.);}`,
+      gl_FragColor=vec4(color*(.6+.21*rings+1.4*core)+vec3(.56,.31,.19)*core,1.);}`,
   });
   const surface=mesh(g,new THREE.ShapeGeometry(shape),energy,[0,0,z]);surface.userData['portalSurface']=true;
   for (const x of [-1.5, 1.5]) for (let i = 0; i < 3; i++) box(g, stone, [x, .6 + i * .72, z + .03], [.56, .67, .7]);
@@ -52,17 +52,17 @@ function portal(g: THREE.Group, z: number, color: number, stone: number): void {
   }
   const points = [new THREE.Vector3(-1.2, .15, z + .4), new THREE.Vector3(-1.2, 2.4, z + .4)];
   for (let i = 0; i <= 16; i++) { const a = Math.PI - i / 16 * Math.PI; points.push(new THREE.Vector3(Math.cos(a) * 1.2, 2.4 + Math.sin(a) * 1.2, z + .4)); }
-  points.push(new THREE.Vector3(1.2, .15, z + .4)); tube(g, points, .065, glow(color, 2.4));
+  points.push(new THREE.Vector3(1.2, .15, z + .4)); tube(g, points, .065, glow(color, 4.7));
   for (let i = 0; i < 3; i++) box(g, stone, [0, .12 + i * .08, z + 1.2 - i * .35], [3.6 - i * .3, .18, .7]);
   const light = new THREE.PointLight(color, 9, 8); light.position.set(0, 2, z + 1); g.add(light);
 }
 function window(g: THREE.Group, x: number, y: number, z: number, trim: number): void {
   box(g, trim, [x, y, z], [.65, 1, .28]);
-  mesh(g, rounded, glow(0xffb43c, 1.1), [x, y, z + .17], [.32, .65, .08]);
+  mesh(g, rounded, glow(0xff991d, 3.1), [x, y, z + .17], [.32, .65, .08]);
 }
 function lantern(g:THREE.Group,x:number,y:number,z:number,trim:number):void {
   box(g,trim,[x,y-.45,z],[.64,.16,.6]);box(g,trim,[x,y+.45,z],[.72,.16,.65]);
-  mesh(g,rounded,glow(0xffca62,.9),[x,y,z],[.43,.72,.4]);
+  mesh(g,rounded,glow(0xffaa32,2.3),[x,y,z],[.43,.72,.4]);
   for(const side of [-1,1])box(g,trim,[x+side*.25,y,z+.21],[.06,.84,.06]);
 }
 function jewel(g:THREE.Group,x:number,y:number,z:number,color:number):void {
@@ -121,7 +121,7 @@ export function buildSnakeHall(): THREE.Group {
   tube(g,points.map(p=>p.clone().add(new THREE.Vector3(0,-.48,.03))),.17,material(0xd2df85));
   for (let i = 0; i < 18; i++) {
     const t = i / 18, a = t * Math.PI * 4.8 + .9;
-    ball(g, 0xc5d659, [Math.sin(a) * 3.91, 2.9 + t * 5 - .13, Math.cos(a) * 3.91], [.33, .26, .33]);
+    ball(g, 0xc5d659, [Math.sin(a) * 4.55, 2.9 + t * 5 - .13, Math.cos(a) * 4.55], [.33, .26, .33]);
   }
   // Broad friendly head, cream muzzle, expressive golden eyes and tongue.
   ball(g, 0x73ae35, [0, 9.4, .1], [1.3, 2.1, 1.2]);

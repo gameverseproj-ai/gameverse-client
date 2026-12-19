@@ -22,6 +22,7 @@ export function createSky(theme: WorldTheme): THREE.Mesh<THREE.SphereGeometry, T
   const sky = theme.sky;
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
+    defines: sky?.cloudSea ? { CLOUD_SEA: 1 } : {},
     uniforms: {
       landscape: { value: null }, loaded: { value: 0 },
       origin: { value: new THREE.Vector2(sky?.center ?? .5, sky?.horizon ?? 0) },
@@ -59,14 +60,31 @@ export function createSky(theme: WorldTheme): THREE.Mesh<THREE.SphereGeometry, T
         vec2 uv = origin + vec2(curve, elevation * coverage.y);
         // Correct the local stretch of a 3:1 painting without bending the skyline.
         vec2 offset = uv - planet.xy;
-        float lens = 1. - smoothstep(.13, .31, length(offset * vec2(3., 1.)));
+        float dist = length(offset * vec2(3., 1.));
+        #ifdef CLOUD_SEA
+          float lens = 1. - smoothstep(.225, .52, dist);
+        #else
+          float lens = 1. - smoothstep(.13, .31, dist);
+        #endif
         uv += lens * vec2(offset.x * planet.z, .34 * offset.x * sign(curve));
         float v = uv.y;
         float reverse = 1. - smoothstep(.2, .66, bearing);
         float weight = (1. - smoothstep(.96, 1.36, v)) * (1. - reverse * smoothstep(.31, .5, v));
+        #ifdef CLOUD_SEA
+          // Keep the cloud bank below the horizon and fade the outermost
+          // texels before clamping so they cannot stretch into vertical bands.
+          weight = (1. - smoothstep(.9, 1., v)) * smoothstep(0., .09, v);
+          float mirroredDisc = 1. - smoothstep(.22, .39,
+            length((vec2(1. - abs(mod(uv.x, 2.) - 1.), v) - planet.xy) * vec2(3., 1.)));
+          weight *= 1. - reverse * mirroredDisc;
+        #endif
         vec3 painted = texture2D(landscape, uv).rgb;
         col = mix(col, painted, loaded * weight);
-        col = mix(haze, col, smoothstep(-.045, .018, elevation));
+        #ifdef CLOUD_SEA
+          col = mix(haze, col, smoothstep(-.21, -.13, elevation));
+        #else
+          col = mix(haze, col, smoothstep(-.045, .018, elevation));
+        #endif
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

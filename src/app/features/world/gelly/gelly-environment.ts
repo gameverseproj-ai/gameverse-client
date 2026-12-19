@@ -1,3 +1,4 @@
+import { buildFlowerBorders } from './gelly-borders';
 import * as THREE from 'three';
 import { mountGellyModel } from './gelly-models';
 import { WorldEnvironment } from '../../../shared/world/world-environment.interface';
@@ -121,14 +122,14 @@ function buildRoadRibbon(
 function buildJellyTree(scale: number, seed: number): THREE.Group {
   const group = new THREE.Group();
   group.scale.setScalar(scale);
-  const colors = [0x80bf5b, 0x9266c9, 0xe890c1, 0x51b2a2];
+  const colors = [0x099c96, 0x2653a7, 0x7358df, 0x08bad0];
   const color = colors[Math.floor(seed) % colors.length];
   const trunkMat = new THREE.MeshStandardMaterial({color: 0x976f58, roughness: .78});
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .4, 2.2, 12), trunkMat);
   trunk.position.y = 1.1; trunk.castShadow = true; group.add(trunk);
   const geometry = new THREE.SphereGeometry(1, 16, 12);
   const leaves = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: .48, metalness: 0, envMapIntensity: .65,
+    color: 0xffffff, roughness: .27, metalness: 0, envMapIntensity: .65,
   }), 12);
   const transform = new THREE.Object3D();
   for (let i = 0; i < 12; i++) {
@@ -165,7 +166,7 @@ const CRYSTAL_OFFSETS: [number, number, number, number, number][] = [
 function buildCrystalCluster(
   color: number,
   count: number,
-): [THREE.Group, THREE.PointLight] {
+): [THREE.Group, THREE.MeshStandardMaterial] {
   const group = new THREE.Group();
   const mat   = new THREE.MeshStandardMaterial({
     color,
@@ -186,11 +187,7 @@ function buildCrystalCluster(
     group.add(crystal);
   }
 
-  const light = new THREE.PointLight(color, 1.8, 22);
-  light.position.y = 2.5;
-  group.add(light);
-
-  return [group, light];
+  return [group, mat];
 }
 
 // ─── Mushroom prop ─────────────────────────────────────────────────────────────
@@ -325,7 +322,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
   private centerpieceLight!: THREE.PointLight;
   private centerpieceCrystal!: THREE.Mesh;
-  private crystalLights: THREE.PointLight[] = [];
+  private crystalMaterials: THREE.MeshStandardMaterial[] = [];
 
   // Animated world elements
   private treeGroups: Array<{ g: THREE.Group; phase: number; speed: number }> = [];
@@ -396,6 +393,7 @@ export class GellyEnvironment implements WorldEnvironment {
     this.buildCrystals(scene);
     this.buildProps(scene);
     this.buildGardens(scene);
+    buildFlowerBorders(scene);
     this.buildParticles(scene);
     this.buildGrassParticles(scene);
     this.buildDistantElements(scene);
@@ -408,8 +406,8 @@ export class GellyEnvironment implements WorldEnvironment {
     const positions = ground.getAttribute('position');
     const colors = new Float32Array(positions.count * 3);
     const point = new THREE.Vector3(), closest = new THREE.Vector3();
-    const meadow = new THREE.Color(0x386c65), moss = new THREE.Color(0x4b8879);
-    const stone = new THREE.Color(0x69608a), edge = new THREE.Color(0x34365f);
+    const meadow = new THREE.Color(0x0d445d), moss = new THREE.Color(0x12867c);
+    const stone = new THREE.Color(0x463c80), edge = new THREE.Color(0x34365f);
     const color = new THREE.Color();
     const pathDistance = (x: number, z: number): number => {
       point.set(x, 0, z);
@@ -494,7 +492,7 @@ export class GellyEnvironment implements WorldEnvironment {
   private buildPlaza(scene: THREE.Scene): void {
     const outer = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.6, 0.28, 64),
-      new THREE.MeshStandardMaterial({ color: 0x685998, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x443391, roughness: .34 }),
     );
     outer.position.set(0, -0.06, 8);
     outer.receiveShadow = true;
@@ -502,7 +500,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const inner = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS * 0.55, PLAZA_RADIUS * 0.55, 0.32, 64),
-      new THREE.MeshStandardMaterial({ color: 0x917abb, roughness: 0.62 }),
+      new THREE.MeshStandardMaterial({ color: 0x5d45b3, roughness: .32 }),
     );
     inner.position.set(0, -0.03, 8);
     inner.receiveShadow = true;
@@ -510,7 +508,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const borderRing = new THREE.Mesh(
       new THREE.TorusGeometry(PLAZA_RADIUS, 0.14, 8, 72),
-      new THREE.MeshStandardMaterial({ color: 0xe1a364, emissive: 0xff935c, emissiveIntensity: .18, roughness: .36, metalness: .42 }),
+      new THREE.MeshStandardMaterial({ color: 0xbb52ff, emissive: 0xd84cff, emissiveIntensity: 1.4, roughness: .36, metalness: .42 }),
     );
     borderRing.rotation.x = -Math.PI / 2;
     borderRing.position.set(0, 0.12, 8);
@@ -540,7 +538,7 @@ export class GellyEnvironment implements WorldEnvironment {
     }
     scene.add(joints);
     // Four inset petals form a small crafted compass rose beneath the hero.
-    const inlayMaterial = new THREE.MeshStandardMaterial({ color: 0xf7c48a, roughness: .48 });
+    const inlayMaterial = new THREE.MeshStandardMaterial({ color: 0xff9eff, roughness: .48 });
     const inlayShape = new THREE.Shape();
     inlayShape.moveTo(0, 0); inlayShape.quadraticCurveTo(-.65, 1.3, 0, 2.1);
     inlayShape.quadraticCurveTo(.65, 1.3, 0, 0);
@@ -645,10 +643,10 @@ export class GellyEnvironment implements WorldEnvironment {
 
       // Base slab
       const baseMat = new THREE.MeshStandardMaterial({
-        color: 0x9787a3,
+        color: 0x594589,
         emissive: color,
-        emissiveIntensity: 0.05,
-        roughness: 0.78,
+        emissiveIntensity: .17,
+        roughness: .4,
       });
       // Staggered paving joints stay aligned with the curved ribbon's UVs.
       // Shading the existing slab adds detail without hundreds of extra meshes.
@@ -852,10 +850,10 @@ export class GellyEnvironment implements WorldEnvironment {
     ];
 
     for (const [x, z, color, count] of defs) {
-      const [group, light] = buildCrystalCluster(color, count);
+      const [group, material] = buildCrystalCluster(color, count);
       this.placeDecoration(group, x, z);
       scene.add(group);
-      this.crystalLights.push(light);
+      this.crystalMaterials.push(material);
       this.addObstacle(group);
     }
   }
@@ -943,7 +941,7 @@ export class GellyEnvironment implements WorldEnvironment {
   // ─── Ambient particles ───────────────────────────────────────────────────────
 
   private buildParticles(scene: THREE.Scene): void {
-    const COUNT = 200;
+    const COUNT = 340;
     this.particleBaseY = new Float32Array(COUNT);
     this.particleSeeds = new Float32Array(COUNT);
     const pos = new Float32Array(COUNT * 3);
@@ -970,7 +968,7 @@ export class GellyEnvironment implements WorldEnvironment {
       geo,
       sparkle({
         color: 0xffedcf,
-        size: .16,
+        size: .26,
         opacity: .75,
         sizeAttenuation: true,
         fog: false,
@@ -1100,9 +1098,9 @@ export class GellyEnvironment implements WorldEnvironment {
       this.centerpieceLight.intensity = 4.2 + Math.sin(elapsed * 1.7) * 1.0;
     }
 
-    // Crystal lights
-    for (let i = 0; i < this.crystalLights.length; i++) {
-      this.crystalLights[i].intensity = 1.0 + Math.sin(elapsed * 1.5 + i * 1.1) * 0.45;
+    // Pulse the gems locally without a scene-wide point light per cluster.
+    for (let i = 0; i < this.crystalMaterials.length; i++) {
+      this.crystalMaterials[i].emissiveIntensity = .42 + Math.sin(elapsed * 1.5 + i * 1.1) * .18;
     }
 
     // Tree wind sway — gentle two-axis rotation

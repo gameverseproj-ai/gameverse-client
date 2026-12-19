@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GellyHeroRenderer } from './gelly/gelly-hero.renderer';
 import { GellyPlayerController } from './gelly-player.controller';
 import { HeroRenderer } from '../../shared/world/hero-renderer.interface';
 
@@ -19,5 +20,18 @@ describe('Player simulation on slow frames', () => {
     expect(slow.controller.heading).toBeCloseTo(fast.controller.heading,8);
     expect(slow.update).toHaveBeenCalledTimes(20);
     expect(fast.update).toHaveBeenCalledTimes(60);
+  });
+});
+
+describe('Jelly World greeting', () => {
+  it('keeps the eyes ahead of the player when stopping, greeting and running again', () => {
+    const hero = new GellyHeroRenderer();
+    const player = new GellyPlayerController(new THREE.Scene(), hero);
+    for (let i = 0; i < 210; i++) {
+      player.update(1 / 60, {x: 0, z: i < 30 || i > 175 ? -1 : 0});
+      expect(player.eyes.z).toBeCloseTo(player.position.z - .9);
+      expect(player.eyes.x).toBeCloseTo(player.position.x);
+    }
+    player.destroy();
   });
 });

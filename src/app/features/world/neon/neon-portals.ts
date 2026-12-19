@@ -21,12 +21,12 @@ export const NEON_PORTALS: GamePortal[] = [{
   position: [0, 0, -20], scale: [12, 11, 5], color: 0x49efff,
   buildGroup: () => {
     const group = new THREE.Group();
-    const shell = new THREE.MeshPhysicalMaterial({ color: 0x89b1c9, metalness: .22, roughness: .28, clearcoat: .7, clearcoatRoughness: .25 });
-    const teal = new THREE.MeshPhysicalMaterial({ color: 0x153b5d, roughness: .3, metalness: .25, clearcoat: .6 });
+    const shell = new THREE.MeshPhysicalMaterial({ color: 0x7665c7, metalness: .22, roughness: .28, clearcoat: .7, clearcoatRoughness: .25 });
+    const teal = new THREE.MeshPhysicalMaterial({ color: 0x211654, roughness: .3, metalness: .25, clearcoat: .6 });
     const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x07ddff).multiplyScalar(2.2) });
-    const violet = new THREE.MeshBasicMaterial({ color: 0xb777ff });
-    const brass = new THREE.MeshStandardMaterial({ color: 0xd5ba80, roughness: .28, metalness: .65 });
-    const window = new THREE.MeshPhysicalMaterial({ color: 0x0c708e, roughness: .18, metalness: .35, clearcoat: 1, emissive: 0x125f83, emissiveIntensity: .18 });
+    const violet = new THREE.MeshBasicMaterial({ color: 0xff56da });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xffbd43, roughness: .26, metalness: .5, emissive: 0x9a4004 });
+    const window = new THREE.MeshPhysicalMaterial({ color: 0x0c708e, roughness: .18, metalness: .35, clearcoat: 1, emissive: 0xff8b14, emissiveIntensity: 1.45 });
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -53,7 +53,24 @@ export const NEON_PORTALS: GamePortal[] = [{
       box(.55, 3.5, .16, side * 4.65, 2.9, 2.36, teal);
       box(.16, 2.9, .12, side * 4.65, 2.9, 2.48, cyan);
     }
-    // Broad segmented arch: small seams give the same chunky masonry rhythm as Jelly halls.
+
+    // A gold crown and stepped spires frame the entry even from the far gardens.
+    const beacon = new THREE.MeshBasicMaterial({color:new THREE.Color(3,1.08,.22)});
+    for (const side of [-1,1]) {
+      for (let i=0;i<3;i++) {
+        const x = side*(5.12-i*.86), h = 7.45 + i*1.98;
+        box(1.14,h,1.32,x,h/2,-1,shell);
+        box(.25,h-.6,.12,x,h/2,-.29,i===1 ? cyan : beacon);
+        add(new THREE.ConeGeometry(.83,1.92,6),brass,x,h+.94,-1);
+        add(new THREE.OctahedronGeometry(.19),beacon,x,h+1.98,-1);
+      }
+      box(2.57,.15,5.02,side*4.65,5.36,0,brass);
+      box(2.57,.17,5.02,side*4.65,.88,0,brass);
+      box(.24,3.12,.16,side*4.65,2.9,2.52,beacon);
+    }
+    add(new THREE.TorusGeometry(4.67,.15,10,60,Math.PI),brass,0,5.15,2.14);
+    add(new THREE.TorusGeometry(4.48,.06,8,60,Math.PI),beacon,0,5.15,2.16);
+
     for (let i = 0; i < 7; i++) {
       const arch = add(new THREE.TorusGeometry(4.65, .67, 12, 12, Math.PI / 7 - .016), shell, 0, 5.15, 0);
       arch.rotation.z = i * Math.PI / 7 + .008; arch.scale.z = 3.3;
@@ -101,7 +118,9 @@ export const NEON_PORTALS: GamePortal[] = [{
     }
     marquee(group, 'Tennis Island', 4.97, 2.48, 6.65, 0x50eaff);
     add(new THREE.CylinderGeometry(.65, .75, .25, 24), shell, 0, 10, 0);
-    const badge = add(new THREE.OctahedronGeometry(.38), violet, 0, 10.5, 0);
+    const badge = add(new THREE.OctahedronGeometry(.59), cyan, 0, 10.5, 2.3);
+    const crest = box(1.44,1.44,.24,0,10.5,2.19,brass);
+    crest.rotation.z = Math.PI/4;
     badge.scale.y = 1.2; badge.userData['spin'] = .35; badge.userData['floatY'] = 10.5;
     return group;
   },
@@ -110,11 +129,11 @@ export const NEON_PORTALS: GamePortal[] = [{
 /** A proper laboratory pavilion: glowing sample towers flank its entrance. */
 NEON_PORTALS.push({id:'sort',name:'Sort Lab',route:'/games/sort',available:true,position:[24,0,8],scale:[7,10,11],entranceOffset:[-3.5,0],color:0xb98aff,buildGroup:()=>{
  const g=new THREE.Group();g.rotation.y=-Math.PI/2;
- const shell=new THREE.MeshPhysicalMaterial({color:0x557baf,roughness:.28,metalness:.3,clearcoat:.7,clearcoatRoughness:.25});
+ const shell=new THREE.MeshPhysicalMaterial({color:0x8157d1,roughness:.28,metalness:.3,clearcoat:.7,clearcoatRoughness:.25});
  const dark=new THREE.MeshPhysicalMaterial({color:0x182748,roughness:.32,metalness:.28,clearcoat:.5});
  const violet=new THREE.MeshBasicMaterial({color:0xb94dff});
  const cyan=new THREE.MeshBasicMaterial({color:0x00edff});
- const trim=new THREE.MeshStandardMaterial({color:0xa8b8da,roughness:.26,metalness:.55});
+ const trim=new THREE.MeshStandardMaterial({color:0xffb953,roughness:.26,metalness:.55});
  const add=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;};
  const box=(w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Material=shell)=>add(new RoundedBoxGeometry(w,h,d,2,.15),mat,x,y,z);
  box(11,.4,7,0,.2,0);box(10.5,.12,6.8,0,.44,0,violet);

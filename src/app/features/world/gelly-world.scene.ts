@@ -105,18 +105,18 @@ export class GellyWorldScene {
     if (this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float')) {
       this.reflections = createReflections(this.renderer, this.quality.mobile);
       this.scene.environment = this.reflections.texture;
-      this.scene.environmentIntensity = .17;
+      this.scene.environmentIntensity = this.theme.sky?.cloudSea ? .32 : .17;
     }
 
     this.cameraController = new GellyCameraController(w / h);
 
     this.buildLights();
-    this.buildGround();
+    if (!this.theme.sky?.cloudSea) this.buildGround();
     this.buildPortals();
     this.buildSky();
 
     this.environment?.build(this.scene);
-    addGroundLighting(this.scene, this.environment?.obstacles ?? [], this.portals);
+    addGroundLighting(this.scene, this.theme.sky?.cloudSea ? [] : this.environment?.obstacles ?? [], this.portals);
     if (this.quality.mobile) {
       // Every point light adds fragment-shader work across the entire scene.
       // Keep the primary world lights; crystals retain their emissive materials.
@@ -334,7 +334,7 @@ export class GellyWorldScene {
     }
     this.composer.addPass(new RenderPass(this.scene, this.cameraController.camera));
 
-    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), .22, .28, 1.05);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), this.theme.sky?.cloudSea ? .13 : .22, .28, 1.05);
     this.composer.addPass(bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -354,6 +354,7 @@ export class GellyWorldScene {
   private animate(): void {
     this.rafId = requestAnimationFrame(() => this.animate());
     this.clock.update();
+    if (document.hidden) return;
     // Preserve real movement speed on slow frames, but cap catch-up after a stall.
     const frameDelta = this.clock.getDelta();
     if (this.quality.sample(frameDelta)) this.renderer.setPixelRatio(this.quality.pixelRatio);

@@ -36,6 +36,19 @@ describe('Neon world prototype', () => {
     expect(NEON_PORTALS[0].id).toBe('tennis');
   });
 
+  it('keeps the first-person view facing forward through the idle greeting', () => {
+    const hero = new NeonHeroRenderer();
+    hero.build(new THREE.Scene());
+    const eyes = new THREE.Vector3();
+    for (let i = 0; i < 220; i++) {
+      hero.update(1 / 60, { x: 0, z: i < 80 ? -1 : 0 }, i / 60);
+      hero.getEyePosition(eyes);
+      expect(eyes.x).toBeCloseTo(0);
+      expect(eyes.z).toBeGreaterThan(.6);
+    }
+    hero.destroy();
+  });
+
   it('builds and disposes the robot and city, with stable animated transforms', () => {
     const scene = new THREE.Scene();
     const hero = new NeonHeroRenderer();
