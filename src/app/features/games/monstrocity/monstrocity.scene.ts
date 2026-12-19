@@ -77,7 +77,7 @@ export class MonstrocityScene {
     private sampleTime = 0;
     private warmup = 0;
     private map;
-    constructor(canvas: HTMLCanvasElement, readonly mapVersion='courtyard-v1') {
+    constructor(canvas: HTMLCanvasElement, readonly mapVersion='courtyard-v1', female=false) {
         this.map=mapFor(mapVersion);
         this.renderer = new T.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, alpha: false, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -175,7 +175,7 @@ export class MonstrocityScene {
         this.bus(15, -7);
         this.batch();
         this.textures.push(this.wardrobe.map!);
-        this.player = this.human(false);
+        this.player = this.human(female);
         this.world.add(this.player);
         const ring = new T.Mesh(new T.RingGeometry(.37, .43, 32), new T.MeshBasicMaterial({color:0xf0d494,transparent:true,opacity:.7,depthWrite:false}));
         ring.rotation.x=-Math.PI/2; ring.position.y=.02; this.playerMarker.add(ring);

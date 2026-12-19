@@ -27,7 +27,11 @@ const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('gamever
         } await page.mouse.up(); await page.waitForTimeout(350); const p = (await state()).run.position; if (Math.hypot(x - p.x, z - p.z) > 1.8)
             throw Error('Movement did not reach target: ' + JSON.stringify(p)); }
         await page.goto((process.env['MONSTROCITY_URL'] || 'http://127.0.0.1:4300') + '/worlds');
-        await page.locator('a.monstro-card').waitFor();
+        await page.locator('a.monstro-card').click();
+        await page.waitForURL('**/games/monstrocity');
+        await page.locator('app-monstrocity .welcome').waitFor();
+        // The isolated API returns 503. A bootstrap failure must leave a way back.
+        await page.locator('.error-overlay button').waitFor();
         await page.goto((process.env['MONSTROCITY_URL'] || 'http://127.0.0.1:4300')+'/games/monstrocity?preview=1');
         await page.locator('.welcome .turntable[aria-disabled="false"]').waitFor({ timeout: 30000 });
         await page.locator('.welcome .turntable').dblclick({delay:80});

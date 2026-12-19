@@ -1,3 +1,4 @@
+import { MonstrocityEntryComponent } from './features/games/monstrocity/monstrocity-entry.component';
 import { Routes } from '@angular/router';
 
 export const routes: Routes = [
@@ -13,6 +14,7 @@ export const routes: Routes = [
     loadChildren: () =>
       import('./features/worlds/worlds.routes').then((m) => m.WORLDS_ROUTES),
   },
+  { path: 'games/monstrocity', component: MonstrocityEntryComponent, pathMatch: 'full' },
   {
     path: 'games',
     loadChildren: () =>

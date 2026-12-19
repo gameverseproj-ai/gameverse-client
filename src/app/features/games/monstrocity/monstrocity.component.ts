@@ -151,12 +151,7 @@ export class MonstrocityComponent {
             this.state.set(b.snapshot);
             this.config.set(b.config);
             this.hero.set(this.prefs.avatar(this.api.local) ?? b.snapshot.profile.character);
-            this.scene = new MonstrocityScene(this.canvas().nativeElement,this.cityMap.version);
             this.cameraMode.set(this.prefs.camera(this.api.local));
-            this.scene.setCameraMode(this.cameraMode());
-            this.scene.setCharacter(this.hero() === 'female');
-            this.observer = new ResizeObserver(entries => { const r = entries[0].contentRect; this.scene?.resize(r.width, r.height); });
-            this.observer.observe(this.canvas().nativeElement);
             document.addEventListener('keydown', this.keydown);
             document.addEventListener('keyup', this.keyup);
             document.addEventListener('visibilitychange', this.visibility);
@@ -171,6 +166,24 @@ export class MonstrocityComponent {
         }
         finally {
             this.loading.set(false);
+        }
+    }
+    get sceneReady() { return !!this.scene; }
+    reload() { window.location.reload(); }
+
+    private prepareScene() {
+        if (this.scene?.mapVersion === this.cityMap.version) return;
+        const canvas = this.canvas().nativeElement;
+        this.scene?.destroy();
+        this.scene = undefined;
+        this.scene = new MonstrocityScene(canvas, this.cityMap.version, this.hero() === 'female');
+        this.scene.setCameraMode(this.cameraMode());
+        this.scene.resize(canvas.clientWidth, canvas.clientHeight);
+        if (!this.observer) {
+            this.observer = new ResizeObserver(([entry]) => {
+                this.scene?.resize(entry.contentRect.width, entry.contentRect.height);
+            });
+            this.observer.observe(canvas);
         }
     }
     toggleCamera() { const mode=this.cameraMode()==='overhead'?'follow':'overhead';this.cameraMode.set(mode);this.prefs.setCamera(mode,this.api.local);this.scene?.setCameraMode(mode); }
@@ -197,10 +210,7 @@ export class MonstrocityComponent {
         if(previous?.run?.id!==s.run?.id || s.run?.status==='dead'){this.foundLoot.set([]);clearTimeout(this.lootTimer);}
         this.motion.accept(s);
         this.state.set(s);
-        if(this.scene && this.scene.mapVersion!==this.cityMap.version){
-            this.scene.destroy();const canvas=this.canvas().nativeElement;
-            this.scene=new MonstrocityScene(canvas,this.cityMap.version);this.scene.setCharacter(this.hero()==='female');this.scene.setCameraMode(this.cameraMode());this.scene.resize(canvas.clientWidth,canvas.clientHeight);
-        }
+        if (this.scene && this.scene.mapVersion !== this.cityMap.version) this.prepareScene();
         if (s.run?.status === 'dead') { this.clearInput(); this.modal.set(null); }
         if (s.run?.dialogue)
             this.modal.set('dialogue');
@@ -228,7 +238,12 @@ export class MonstrocityComponent {
     toggleMusic() { this.musicMuted.update(v => !v); this.music.mute(this.musicMuted()); this.startMusic(); try { localStorage.setItem('monstrocity.music-muted', String(this.musicMuted())); } catch {} }
     async begin() { this.startMusic(); if (this.busy() || this.loading() || !!this.error())
         return; this.prefs.setAvatar(this.hero(), this.api.local); this.busy.set(true); this.error.set(''); try {
-        await this.queue(async () => { if (this.run?.status !== 'active') { const bootstrap = await this.api.bootstrap(); this.config.set(bootstrap.config); this.apply(bootstrap.snapshot, true); } this.lastSync=performance.now(); const s = this.run?.status === 'active' ? await this.api.resume(this.run.id, false, crypto.randomUUID()) : await this.api.create({ character: this.hero(), configVersion: this.config()!.version }, crypto.randomUUID()); this.apply(s, true); this.sequence = s.session?.lastAcceptedInputSequence ?? 0; this.frames = []; this.motion.reset(); this.motion.accept(s); this.tick = 0; this.started.set(true); this.modal.set(null); this.scene?.setCharacter(this.hero() === 'female'); });
+        // The welcome screen is a portrait. Allocate WebGL only on entry,
+        // before creating or resuming a server session.
+        await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        if (this.disposed) return;
+        this.prepareScene();
+        await this.queue(async () => { if (this.run?.status !== 'active') { const bootstrap = await this.api.bootstrap(); this.config.set(bootstrap.config); this.apply(bootstrap.snapshot, true); } this.lastSync=performance.now(); const s = this.run?.status === 'active' ? await this.api.resume(this.run.id, false, crypto.randomUUID()) : await this.api.create({ character: this.hero(), configVersion: this.config()!.version }, crypto.randomUUID()); this.apply(s, true); this.sequence = s.session?.lastAcceptedInputSequence ?? 0; this.frames = []; this.motion.reset(); this.motion.accept(s); this.tick = 0; this.started.set(true); this.modal.set(null); });
     }
     catch (e) {
         this.handle(e);
