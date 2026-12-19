@@ -57,7 +57,14 @@ export function mountGellyModel(parent: THREE.Group, kind: GellyModelKind, heigh
 
 export function disposeObject(root: THREE.Object3D): void {
   const geometry=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
-  root.traverse(o=>{o.userData['disposed']=true;if(o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Line){geometry.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));}});
+  root.traverse(o => {
+    o.userData['disposed'] = true;
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Line) {
+      geometry.add(o.geometry);
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => materials.add(m));
+    }
+  });
   geometry.forEach(g=>g.dispose());materials.forEach(m=>{
     for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose();
     m.dispose();

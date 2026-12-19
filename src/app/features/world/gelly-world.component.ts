@@ -13,6 +13,7 @@ import {
   NgZone,
   HostListener,
   afterNextRender,
+  afterRenderEffect,
   inject,
   signal,
   viewChild,
@@ -94,7 +95,18 @@ export class GellyWorldComponent implements OnDestroy {
       this.inputQuery = window.matchMedia('(pointer: coarse)');
       this.inputModeChanged();
       this.inputQuery.addEventListener('change', this.inputModeChanged);
-      this.zone.runOutsideAngular(() => requestAnimationFrame(() => this.initScene()));
+    });
+    // Rebind Three.js if a template refresh replaces the canvas while the
+    // component stays mounted. Only the current canvas owns a render loop.
+    afterRenderEffect(onCleanup => {
+      const canvas = this.canvasRef().nativeElement;
+      const frame = this.zone.runOutsideAngular(() => requestAnimationFrame(() => {
+        if (canvas.isConnected) this.initScene();
+      }));
+      onCleanup(() => {
+        cancelAnimationFrame(frame);
+        this.destroyScene();
+      });
     });
   }
 
@@ -177,9 +189,7 @@ export class GellyWorldComponent implements OnDestroy {
     if (this.navigating) return;
     this.bootstrapRequest?.unsubscribe();
     this.resetJoystick();
-    this.resizeObserver?.disconnect();
-    this.scene?.destroy();
-    this.scene = null;
+    this.destroyScene();
     this.enteringPortal.set(null);
     this.nearbyPortal.set(null);
     this.entryError.set(false);
@@ -253,13 +263,17 @@ export class GellyWorldComponent implements OnDestroy {
 
   enterPortal(): void { this.scene?.interact(); }
 
+  private destroyScene(): void {
+    this.resizeObserver?.disconnect();
+    this.scene?.destroy();
+    this.scene = null;
+  }
+
   ngOnDestroy(): void {
     this.disposed = true;
     this.inputQuery?.removeEventListener('change', this.inputModeChanged);
     this.bootstrapRequest?.unsubscribe();
     this.resetJoystick();
-    this.resizeObserver?.disconnect();
-    this.scene?.destroy();
-    this.scene = null;
+    this.destroyScene();
   }
 }

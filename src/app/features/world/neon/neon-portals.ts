@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GamePortal } from '../../../shared/world/game-portal.model';
+import { createWorldSign } from '../world-sign';
+
+function marquee(group: THREE.Group, title: string, y: number, z: number, width: number, color: number): void {
+  const edge = new THREE.Mesh(new RoundedBoxGeometry(width, 1.14, .26, 3, .12),
+    new THREE.MeshBasicMaterial({ color }));
+  const enamel = new THREE.Mesh(new RoundedBoxGeometry(width - .12, 1.02, .18, 3, .09),
+    new THREE.MeshStandardMaterial({ color: 0x091637, roughness: .4 }));
+  const name = createWorldSign(title, width - .45, 1.56, '#f1fcff');
+  edge.position.set(0, y, z);
+  enamel.position.set(0, y, z + .09);
+  name.position.set(0, y, z + .20);
+  group.add(edge, enamel, name);
+}
 
 /** A pearl-and-sapphire racquet club, on the original walkable entrance footprint. */
 export const NEON_PORTALS: GamePortal[] = [{
@@ -10,7 +23,7 @@ export const NEON_PORTALS: GamePortal[] = [{
     const group = new THREE.Group();
     const shell = new THREE.MeshPhysicalMaterial({ color: 0x89b1c9, metalness: .22, roughness: .28, clearcoat: .7, clearcoatRoughness: .25 });
     const teal = new THREE.MeshPhysicalMaterial({ color: 0x153b5d, roughness: .3, metalness: .25, clearcoat: .6 });
-    const cyan = new THREE.MeshBasicMaterial({ color: 0x4cf1ff });
+    const cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x07ddff).multiplyScalar(2.2) });
     const violet = new THREE.MeshBasicMaterial({ color: 0xb777ff });
     const brass = new THREE.MeshStandardMaterial({ color: 0xd5ba80, roughness: .28, metalness: .65 });
     const window = new THREE.MeshPhysicalMaterial({ color: 0x0c708e, roughness: .18, metalness: .35, clearcoat: 1, emissive: 0x125f83, emissiveIntensity: .18 });
@@ -73,7 +86,7 @@ export const NEON_PORTALS: GamePortal[] = [{
     // Crossed oval rackets with real string geometry, rather than a flat texture.
     for (const side of [-1, 1]) {
       const racket = new THREE.Group();
-      racket.position.set(side * .7, 6.65, 2.12); racket.rotation.z = -side * .48; group.add(racket);
+      racket.position.set(side * .7, 7.08, 2.12); racket.rotation.z = -side * .48; group.add(racket);
       const rim = add(new THREE.TorusGeometry(.73, .1, 8, 28), shell, 0, 0, 0, racket); rim.scale.y = 1.3;
       const light = add(new THREE.TorusGeometry(.62, .035, 6, 28), cyan, 0, 0, .08, racket); light.scale.y = 1.3;
       for (const offset of [-.4, -.2, 0, .2, .4]) {
@@ -86,6 +99,7 @@ export const NEON_PORTALS: GamePortal[] = [{
       add(new THREE.CylinderGeometry(.09, .09, 1.3, 10), shell, 0, -1.45, 0, racket);
       add(new THREE.CylinderGeometry(.14, .14, .55, 10), teal, 0, -1.8, 0, racket);
     }
+    marquee(group, 'Tennis Island', 4.97, 2.48, 6.65, 0x50eaff);
     add(new THREE.CylinderGeometry(.65, .75, .25, 24), shell, 0, 10, 0);
     const badge = add(new THREE.OctahedronGeometry(.38), violet, 0, 10.5, 0);
     badge.scale.y = 1.2; badge.userData['spin'] = .35; badge.userData['floatY'] = 10.5;
@@ -133,5 +147,6 @@ NEON_PORTALS.push({id:'sort',name:'Sort Lab',route:'/games/sort',available:true,
  box(4.5,.15,1.4,0,.5,3.25);box(3.8,.15,1,0,.65,3, dark);
  // Rooftop emblem makes the game legible from the central plaza.
  for(let i=0;i<3;i++){const x=(i-1)*1.05;box(.65,1.6,.45,x,8.1,1.3,dark);box(.38,.9+i*.22,.12,x,7.9,1.58,[violet,cyan,violet][i]);box(.8,.16,.5,x,8.95,1.3,shell);}
+ marquee(g, 'Sort Lab', 5.45, 3, 4.6, 0xce83ff);
  return g;
 }});

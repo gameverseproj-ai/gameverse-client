@@ -36,6 +36,10 @@ export interface WorldTheme {
     panorama: string;
     /** Texture coordinates of the forward bearing and the geometric horizon. */
     center: number; horizon: number;
+    /** Horizontal and vertical texture coverage per radian around the spawn view. */
+    scale: [number, number];
+    /** Disc centre in texture space and horizontal lens correction. */
+    planet: [number, number, number];
   };
   readonly rimLight?: WorldThemeLight;
   readonly clearColor: number;

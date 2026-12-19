@@ -10,6 +10,20 @@ const ROAD_SEGMENTS     = 42;
 const ROAD_HALF_WIDTH   = 1.51;
 const ROAD_PARTICLE_COUNT = 18;
 
+/** A bright centre with tapered tips keeps the drifting motes legible up close. */
+function sparkle(params: THREE.PointsMaterialParameters): THREE.PointsMaterial {
+  const material = new THREE.PointsMaterial({ ...params, transparent: true, depthWrite: false });
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 r = abs(gl_PointCoord * 2. - 1.);
+      float rays = max(0., 1. - min(r.x, r.y) * 6.) * (1. - max(r.x, r.y));
+      diffuseColor.a *= max(rays, 1. - smoothstep(.08, .78, length(r)));
+    `);
+  };
+  return material;
+}
+
 // ─── Road shader ──────────────────────────────────────────────────────────────
 //
 // Center stripe: traveling wave from plaza (v=0) toward portal (v=1).
@@ -30,7 +44,7 @@ const STRIPE_FRAG = `
   varying vec2  vUv;
   void main() {
     float wave   = fract(vUv.y * 3.5 - uTime * 0.42);
-    float streak = smoothstep(0.0, 0.25, wave) * smoothstep(1.0, 0.35, wave);
+    float streak = smoothstep(0.0, 0.25, wave) * (1. - smoothstep(0.35, 1.0, wave));
     float nearEnd = smoothstep(0.25, 1.0, vUv.y);
     float cu = clamp(1.0 - abs(vUv.x - 0.5) * 2.2, 0.0, 1.0);
     float b  = (0.20 + streak * 1.10 + nearEnd * 0.55) * cu;
@@ -480,7 +494,7 @@ export class GellyEnvironment implements WorldEnvironment {
   private buildPlaza(scene: THREE.Scene): void {
     const outer = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS, PLAZA_RADIUS + 0.6, 0.28, 64),
-      new THREE.MeshStandardMaterial({ color: 0x8980ac, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x685998, roughness: 0.7 }),
     );
     outer.position.set(0, -0.06, 8);
     outer.receiveShadow = true;
@@ -488,7 +502,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const inner = new THREE.Mesh(
       new THREE.CylinderGeometry(PLAZA_RADIUS * 0.55, PLAZA_RADIUS * 0.55, 0.32, 64),
-      new THREE.MeshStandardMaterial({ color: 0xb1a0c1, roughness: 0.62 }),
+      new THREE.MeshStandardMaterial({ color: 0x917abb, roughness: 0.62 }),
     );
     inner.position.set(0, -0.03, 8);
     inner.receiveShadow = true;
@@ -496,7 +510,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const borderRing = new THREE.Mesh(
       new THREE.TorusGeometry(PLAZA_RADIUS, 0.14, 8, 72),
-      new THREE.MeshStandardMaterial({ color: 0xfbd59e, emissive: 0xffbc83, emissiveIntensity: .55, roughness: .36 }),
+      new THREE.MeshStandardMaterial({ color: 0xe1a364, emissive: 0xff935c, emissiveIntensity: .18, roughness: .36, metalness: .42 }),
     );
     borderRing.rotation.x = -Math.PI / 2;
     borderRing.position.set(0, 0.12, 8);
@@ -504,14 +518,14 @@ export class GellyEnvironment implements WorldEnvironment {
 
     const innerRing = new THREE.Mesh(
       new THREE.TorusGeometry(PLAZA_RADIUS * 0.55, 0.09, 8, 64),
-      new THREE.MeshStandardMaterial({ color: 0xfbe2b4, emissive: 0xffcb9b, emissiveIntensity: .55, roughness: .36 }),
+      borderRing.material,
     );
     innerRing.rotation.x = -Math.PI / 2;
     innerRing.position.set(0, 0.12, 8);
     scene.add(innerRing);
 
     // Concentric seams and staggered radial joints make a readable stone plaza.
-    const seamMat = new THREE.MeshStandardMaterial({color: 0x665a7a, roughness: .9});
+    const seamMat = new THREE.MeshStandardMaterial({color: 0x514573, roughness: .9});
     const joints = new THREE.InstancedMesh(new THREE.BoxGeometry(.025, .012, 1.22), seamMat, 120);
     const jointTransform = new THREE.Object3D();
     let jointIndex = 0;
@@ -526,7 +540,7 @@ export class GellyEnvironment implements WorldEnvironment {
     }
     scene.add(joints);
     // Four inset petals form a small crafted compass rose beneath the hero.
-    const inlayMaterial = new THREE.MeshStandardMaterial({ color: 0xf7d9ac, roughness: .48 });
+    const inlayMaterial = new THREE.MeshStandardMaterial({ color: 0xf7c48a, roughness: .48 });
     const inlayShape = new THREE.Shape();
     inlayShape.moveTo(0, 0); inlayShape.quadraticCurveTo(-.65, 1.3, 0, 2.1);
     inlayShape.quadraticCurveTo(.65, 1.3, 0, 0);
@@ -534,7 +548,7 @@ export class GellyEnvironment implements WorldEnvironment {
     inlayGeometry.rotateX(-Math.PI / 2);
     for (let i = 0; i < 4; i++) {
       const inlay = new THREE.Mesh(inlayGeometry, inlayMaterial);
-      inlay.position.set(0, .145, 8); inlay.rotation.y = i * Math.PI / 2 + Math.PI / 4; scene.add(inlay);
+      inlay.position.set(0, .16, 8); inlay.rotation.y = i * Math.PI / 2 + Math.PI / 4; scene.add(inlay);
     }
     const bollardMat = new THREE.MeshStandardMaterial({ color: 0x706783, roughness: .6 });
     const nibMat     = new THREE.MeshStandardMaterial({ color: 0xffe1a8, emissive: 0xffd18b, emissiveIntensity: .65 });
@@ -705,10 +719,9 @@ export class GellyEnvironment implements WorldEnvironment {
 
       const particlePoints = new THREE.Points(
         particleGeo,
-        new THREE.PointsMaterial({
-          color,
-          size: 0.22,
-          transparent: true,
+        sparkle({
+          color: color.clone().multiplyScalar(1.7),
+          size: .34,
           opacity: 0.88,
           sizeAttenuation: true,
           fog: false,
@@ -955,11 +968,10 @@ export class GellyEnvironment implements WorldEnvironment {
 
     this.particles = new THREE.Points(
       geo,
-      new THREE.PointsMaterial({
-        color: 0xe8d0ff,
-        size: 0.055,
-        transparent: true,
-        opacity: 0.45,
+      sparkle({
+        color: 0xffedcf,
+        size: .16,
+        opacity: .75,
         sizeAttenuation: true,
         fog: false,
       }),
@@ -1002,10 +1014,9 @@ export class GellyEnvironment implements WorldEnvironment {
 
     this.grassParticles = new THREE.Points(
       geo,
-      new THREE.PointsMaterial({
+      sparkle({
         color: 0xa7f3d0,
-        size: 0.14,
-        transparent: true,
+        size: .19,
         opacity: 0.72,
         sizeAttenuation: true,
         fog: true,
@@ -1016,8 +1027,7 @@ export class GellyEnvironment implements WorldEnvironment {
 
   // ─── Distant world elements ──────────────────────────────────────────────────
   //
-  // Giant jelly moon, floating islands, and far silhouettes give the world a
-  // sense of depth and set-dressing that reads immediately as a real game.
+  // Keep islands away from the moon and the hall emblems in the starting view.
 
   private buildDistantElements(scene: THREE.Scene): void {
     // The world sky owns the moon and atmospheric light.
@@ -1025,11 +1035,11 @@ export class GellyEnvironment implements WorldEnvironment {
     // ── Floating islands ──
     // [x, baseY, z, radius]
     const islandDefs: [number, number, number, number][] = [
-      [-43, 15, -66, 7],
-      [ 46, 19, -74, 6.0],
-      [-25, 20, -110, 9.0],
-      [ 30, 23, -115, 7.5],
-      [-60, 32, -85, 8.0],
+      [-73, 13, -68, 5.5],
+      [ 37, 22, -78, 5.5],
+      [-17, 22,  89, 8],
+      [ 85, 17,   9, 6],
+      [-81, 14,  35, 7],
     ];
     for (const [x, baseY, z, radius] of islandDefs) {
       const island = new THREE.Group();
@@ -1045,15 +1055,15 @@ export class GellyEnvironment implements WorldEnvironment {
     // ── Background hills ──
     // Rolling hills along the far world edge; squashed spheres give a soft silhouette
     const hillMat = new THREE.MeshStandardMaterial({
-      color: 0x71879a, roughness: 1, emissive: 0x475d75, emissiveIntensity: 0.08,
+      color: 0x6558a5, roughness: 1, emissive: 0x5e4175, emissiveIntensity: 0.08,
     });
     // [x, z, scaleX, scaleY]
     const hillDefs: [number, number, number, number][] = [
-      [-80,  -90, 28, 7.5],
-      [-40, -110, 32, 9],
-      [  5, -115, 38, 10],
-      [ 48, -105, 30, 8.5],
-      [ 80,  -88, 26, 7],
+      [-80,  -90, 28, 5.5],
+      [-40, -110, 32, 3],
+      [  5, -115, 38, 2.5],
+      [ 48, -105, 30, 4.5],
+      [ 80,  -88, 26, 5],
     ];
     for (const [x, z, rx, ry] of hillDefs) {
       const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), hillMat);

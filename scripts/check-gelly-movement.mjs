@@ -30,6 +30,7 @@ function simulate(fps, { sprint = false, turn = false, obstacles = [], seconds =
   const world = Object.create(GellyWorldScene.prototype);
   Object.assign(world, {
     input, player, clock: { update() {}, getDelta: () => 1 / fps, getElapsed: () => 0 },
+    quality: { sample: () => false },
     cameraController: { update() {} }, environment: null, hallAnimations: [],
     renderer: { render() {} }, css2dRenderer: { render() {} },
     checkProximity() {}, pulseGlows() {},

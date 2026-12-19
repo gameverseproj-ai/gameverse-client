@@ -13,10 +13,11 @@ export class NeonEnvironment implements WorldEnvironment {
   private readonly pulses: THREE.Mesh[] = [];
   private readonly stone = new THREE.MeshStandardMaterial({ color: 0x172e49, roughness: .57, metalness: .22 });
   private readonly ceramic = new THREE.MeshPhysicalMaterial({ color: 0x729bb9, roughness: .3, metalness: .18, clearcoat: .65, clearcoatRoughness: .25 });
-  private readonly teal = new THREE.MeshPhysicalMaterial({ color: 0x147c89, roughness: .32, metalness: .12, clearcoat: .5 });
-  private readonly cyan = new THREE.MeshBasicMaterial({ color: 0x4cf1ff });
-  private readonly pink = new THREE.MeshBasicMaterial({ color: 0xf15aff });
-  private readonly ice = new THREE.MeshBasicMaterial({ color: 0x89cfff });
+  private readonly teal = new THREE.MeshPhysicalMaterial({ color: 0x008eaa, roughness: .32, metalness: .12, clearcoat: .5 });
+  private readonly cyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x10dcff).multiplyScalar(1.9) });
+  private readonly pink = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf530eb).multiplyScalar(2.2) });
+  private readonly ice = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8bdfff).multiplyScalar(3) });
+  private readonly amber = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9b32).multiplyScalar(2.8) });
   private readonly path = new THREE.MeshStandardMaterial({ color: 0x23425d, roughness: .48, metalness: .2 });
   private readonly inlay = new THREE.MeshStandardMaterial({ color: 0x41657b, roughness: .4, metalness: .45 });
   private readonly brass = new THREE.MeshStandardMaterial({ color: 0xd7bf84, roughness: .3, metalness: .65 });
@@ -67,7 +68,7 @@ export class NeonEnvironment implements WorldEnvironment {
     for (const side of [-1, 1]) {
       const window = new THREE.Group(); window.position.set(side * .88, 1.8, 1.75); window.rotation.y = side * .4; house.add(window);
       this.mesh(window, new THREE.TorusGeometry(.48, .1, 8, 24), this.stone, 0, 0, 0);
-      this.mesh(window, new THREE.CircleGeometry(.43, 24), this.ice, 0, 0, .025);
+      this.mesh(window, new THREE.CircleGeometry(.43, 24), this.amber, 0, 0, .075);
       this.mesh(window, new RoundedBoxGeometry(.06,.78,.07,2,.025), this.stone, 0, 0, .06);
       this.mesh(window, new RoundedBoxGeometry(.78,.06,.07,2,.025), this.stone, 0, 0, .06);
     }
@@ -86,20 +87,22 @@ export class NeonEnvironment implements WorldEnvironment {
 
   private island(x: number, y: number, z: number, radius: number, house: boolean): void {
     const island = new THREE.Group(); island.position.set(x, y, z); this.root.add(island);
-    const geometry = this.profile([[0,-1.15],[.2,-1],[.55,-.75],[.82,-.4],[1,-.08],[.98,0],[0,0]]);
-    const positions = geometry.attributes['position'];
-    for (let i=0; i<positions.count; i++) {
-      const px=positions.getX(i), pz=positions.getZ(i), angle=Math.atan2(pz,px);
-      const uneven=1 + .06*Math.sin(angle*3) + .035*Math.cos(angle*5);
-      positions.setXYZ(i, px*radius*uneven, positions.getY(i)*radius, pz*radius*uneven);
+    // The underside is visible from street level. Layer a lit observation deck
+    // over a recessed drive, so the terraces stay legible against the skyline.
+    const deck = new THREE.Group();
+    deck.scale.setScalar(radius);
+    island.add(deck);
+    this.mesh(deck, this.profile([[0,-.38],[.56,-.32],[.86,-.16],[1,-.06],[.98,0],[0,.06]]),
+      this.ceramic, 0, 0, 0);
+    this.mesh(deck, new THREE.CylinderGeometry(.73, .42, .18, 32), this.stone, 0, -.35, 0);
+    this.mesh(deck, new THREE.CylinderGeometry(.39, .25, .09, 32), this.glass, 0, -.48, 0);
+    for (const [r, h, mat] of [
+      [1, -.08, this.cyan], [.8, -.22, this.brass], [.6, -.35, this.pink], [.32, -.51, this.ice],
+    ] as const) {
+      const band = this.mesh(deck, new THREE.TorusGeometry(r, .022, 6, 48), mat, 0, h, 0);
+      band.rotation.x = Math.PI / 2;
     }
-    geometry.computeVertexNormals();
-    this.mesh(island, geometry, this.stone, 0, 0, 0);
-    const grass=this.mesh(island,new THREE.SphereGeometry(1,32,12),this.teal,0,0,0);
-    grass.scale.set(radius,.34,radius);
-    this.ring(island, radius * .97, 0, .12, 0, this.cyan);
-    this.ring(island, radius * .72, 0, -radius*.5, 0, this.ceramic);
-    const jewel=this.mesh(island,new THREE.SphereGeometry(.35,12,8),this.ice,0,-radius*1.18,0); jewel.scale.y=1.7;
+    this.mesh(deck, new THREE.OctahedronGeometry(.115), this.cyan, 0, -.64, 0).scale.y = 1.6;
     if (house) this.shelter(island, -.4, .3, 0, .85);
     else this.tree(island, 0, .3, 0, 1.4);
     this.tree(island, radius * .5, .3, .6, .6);
@@ -144,12 +147,17 @@ export class NeonEnvironment implements WorldEnvironment {
     const paving = new THREE.MeshStandardMaterial({ color: 0x2f536c, roughness: .48, metalness: .2 });
     const sector = new THREE.RingGeometry(2.55, 6.2, 10, 1, .018, Math.PI / 6 - .036);
     const tiles = new THREE.InstancedMesh(sector, paving, 12);
+    const etching = new THREE.InstancedMesh(
+      new THREE.RingGeometry(4.91, 4.96, 12, 1, .065, Math.PI / 6 - .13), this.inlay, 12,
+    );
     const matrix = new THREE.Object3D();
     for (let i = 0; i < 12; i++) {
       matrix.position.set(0, .045, 8); matrix.rotation.set(-Math.PI / 2, 0, i * Math.PI / 6);
       matrix.updateMatrix(); tiles.setMatrixAt(i, matrix.matrix);
+      matrix.position.y = .057;
+      matrix.updateMatrix(); etching.setMatrixAt(i, matrix.matrix);
     }
-    tiles.receiveShadow = true; this.root.add(tiles);
+    tiles.receiveShadow = true; this.root.add(tiles, etching);
     for (const radius of [2.48, 6.27]) this.ring(this.root, radius, 0, .06, 8, this.brass);
     const center = this.mesh(this.root, new THREE.CircleGeometry(2.4, 48), this.stone, 0, .05, 8);
     center.rotation.x = -Math.PI / 2;
@@ -160,9 +168,43 @@ export class NeonEnvironment implements WorldEnvironment {
       matrix.rotation.set(0, 0, 0); matrix.updateMatrix(); studs.setMatrixAt(i, matrix.matrix);
     }
     this.root.add(studs);
+    // Recessed navigation marks point down the two playable promenades.
+    const mark = new THREE.Shape();
+    mark.moveTo(-.58, -.18);
+    mark.lineTo(0, .2); mark.lineTo(.58, -.18);
+    mark.lineTo(.58, -.36); mark.lineTo(0, -.01); mark.lineTo(-.58, -.36);
+    mark.closePath();
+    const arrow = new THREE.ShapeGeometry(mark).rotateX(-Math.PI / 2);
+    for (const radius of [5.35, 5.84]) {
+      this.mesh(this.root, arrow, this.cyan, 0, .075, 8 - radius);
+      this.mesh(this.root, arrow, this.pink, radius, .075, 8).rotation.y = -Math.PI / 2;
+    }
   }
 
   build(scene: THREE.Scene): void {
+    // Colored light from the arcade spills across the floor. Keep the seams
+    // anchored to world coordinates as the endless ground follows the camera.
+    const paving = new THREE.MeshStandardMaterial({ color: 0x122243, roughness: .69, metalness: .14 });
+    paving.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec2 plaza;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nplaza = (modelMatrix * vec4(position, 1.)).xz;');
+      shader.fragmentShader = 'varying vec2 plaza;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 p = plaza - vec2(0., 8.);
+        float r = length(p);
+        vec2 cells = (p + vec2(p.y, -p.x)) * .34;
+        vec2 tile = abs(fract(cells) - .5);
+        float edge = 1. - smoothstep(.0, .012 + fwidth(cells.x), min(tile.x, tile.y));
+        diffuseColor.rgb *= 1. - .42 * edge * (1. - smoothstep(12., 48., r));
+        diffuseColor.rgb += vec3(.02, .12, .23) * exp(-.27 * abs(r - 7.));
+        diffuseColor.rgb += vec3(.135, .014, .12) * exp(-.12 * distance(p, vec2(11., -14.)));
+        diffuseColor.rgb += vec3(.01, .12, .25) * exp(-.12 * distance(p, vec2(-14., -18.)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02, .035, .09), smoothstep(33., 55., r));
+      `);
+    };
+    const floor = this.mesh(this.root, new THREE.CircleGeometry(56, 72), paving, 0, .009, 8);
+    floor.rotation.x = -Math.PI / 2;
+    floor.castShadow = false;
     // Flat walkable plaza and stepping stones retain the existing movement plane.
     const plaza = this.mesh(this.root, new THREE.CircleGeometry(7, 64), this.path, 0, .035, 8);
     plaza.rotation.x = -Math.PI / 2;
@@ -220,10 +262,10 @@ export class NeonEnvironment implements WorldEnvironment {
     }
     this.mesh(this.root, new THREE.CylinderGeometry(3.5, 4.5, .6, 10), this.stone, -20, .3, -31);
     this.obstacles.push({ x: -20, z: -31, halfWidth: 4.5, halfDepth: 4.5 });
-    this.island(-26, 10, -30, 5, true);
-    this.island(27, 13, -39, 6, true);
-    this.island(-17, 18, -58, 4, false);
-    this.island(10, 24, -75, 7, true);
+    this.island(-37, 17, -48, 5, true);
+    this.island(55, 16, -52, 4.5, true);
+    this.island(-20, 15, -65, 3, false);
+    this.island(10, 20, 75, 7, true);
     this.island(34, 7, 0, 4, false);
     this.island(-32, 8, 12, 4, false);
     for (let i = 0; i < 8; i++) {
@@ -238,7 +280,6 @@ export class NeonEnvironment implements WorldEnvironment {
     this.rotating.forEach((orbit, i) => orbit.rotation.y += delta * (.15 + i * .08));
   }
   destroy(): void {
-    this.root.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
     disposeObject(this.root); this.root.removeFromParent();
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HeroAction, HeroRenderer } from '../../../shared/world/hero-renderer.interface';
 
 /** A small articulated jelly rig. All facial features inherit body deformation. */
@@ -20,7 +21,7 @@ export class GellyHeroRenderer implements HeroRenderer {
   private landing = 0;
 
   build(scene: THREE.Scene): void {
-    const jelly = new THREE.MeshPhysicalMaterial({color: 0xf447ab, roughness: .3, metalness: 0, clearcoat: 1, clearcoatRoughness: .19, envMapIntensity: .8, sheen: .5, sheenColor: new THREE.Color(0xffa0da)});
+    const jelly = new THREE.MeshPhysicalMaterial({color: 0xff329a, roughness: .31, metalness: 0, clearcoat: 1, clearcoatRoughness: .19, sheen: .3, sheenColor: new THREE.Color(0xffa0da)});
     const sole = new THREE.MeshPhysicalMaterial({color: 0xd82b8e, roughness: .34, clearcoat: .8});
     const dark = new THREE.MeshBasicMaterial({color: 0x30142e});
     const white = new THREE.MeshBasicMaterial({color: 0xfff7fd});
@@ -31,6 +32,10 @@ export class GellyHeroRenderer implements HeroRenderer {
     this.mesh.add(this.rig);this.rig.add(this.torso);this.torso.position.y=1.35;
     part(this.torso,jelly,[0,0,0],[1.02,1.12,.84]);
     part(this.torso,jelly,[0,1.12,0],[.23,.24,.22]);
+    const leaf = new THREE.MeshPhysicalMaterial({color: 0x84e548, roughness: .4, clearcoat: .5});
+    part(this.torso, leaf, [.16, 1.38, .02], [.27, .115, .13]).rotation.z = .55;
+    part(this.torso, leaf, [-.17, 1.32, .02], [.2, .095, .12]).rotation.z = -.25;
+    this.buildSatchel();
     // Soft rear highlights remain visible in the default adventure camera.
     const glint = new THREE.MeshPhysicalMaterial({ color: 0xffd9ef, roughness: .22,
       clearcoat: 1, transparent: true, opacity: .36, depthWrite: false });
@@ -53,6 +58,43 @@ export class GellyHeroRenderer implements HeroRenderer {
     this.shadow.rotation.x=-Math.PI/2;this.shadow.position.y=.06;
     this.halo.rotation.x=-Math.PI/2;this.halo.position.y=.07;
     this.mesh.add(this.shadow,this.halo);scene.add(this.mesh);
+  }
+
+  /** The follow camera sees the satchel. Let it squash and bounce with the torso. */
+  private buildSatchel(): void {
+    const bag = new THREE.Group();
+    bag.position.set(0, -.09, -.81);
+    this.torso.add(bag);
+    const body = new THREE.MeshStandardMaterial({ color: 0x195477, roughness: .55 });
+    const flap = new THREE.MeshPhysicalMaterial({ color: 0x28dace, roughness: .38, clearcoat: .4 });
+    const honey = new THREE.MeshStandardMaterial({ color: 0xffac32, roughness: .38, metalness: .16 });
+    const pouch = new THREE.Mesh(new RoundedBoxGeometry(1.02, .85, .43, 4, .19), body);
+    const lid = new THREE.Mesh(new RoundedBoxGeometry(1.04, .49, .36, 4, .17), flap);
+    lid.position.set(0, .21, -.08);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(.185, .047, 8, 16, Math.PI), honey);
+    handle.position.y = .4;
+    bag.add(pouch, lid, handle);
+    for (const side of [-1, 1]) {
+      const strap = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * .36, .26, .05),
+        new THREE.Vector3(side * .53, .54, .24),
+        new THREE.Vector3(side * .61, .58, .54),
+      ]);
+      bag.add(new THREE.Mesh(new THREE.TubeGeometry(strap, 12, .052, 8, false), honey));
+    }
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const radius = i % 2 ? .085 : .165;
+      const angle = i * Math.PI / 5;
+      if (i === 0) star.moveTo(0, radius);
+      else star.lineTo(Math.sin(angle) * radius, Math.cos(angle) * radius);
+    }
+    star.closePath();
+    const clasp = new THREE.Mesh(new THREE.ExtrudeGeometry(star, {
+      depth: .05, bevelThickness: .025, bevelSize: .018, bevelSegments: 3,
+    }), new THREE.MeshStandardMaterial({ color: 0xffdf50, emissive: 0xffb725, emissiveIntensity: .45 }));
+    clasp.position.set(0, .02, -.32);
+    bag.add(clasp);
   }
 
   playAction(action: HeroAction): void {

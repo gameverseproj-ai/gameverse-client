@@ -25,6 +25,8 @@ export function createSky(theme: WorldTheme): THREE.Mesh<THREE.SphereGeometry, T
     uniforms: {
       landscape: { value: null }, loaded: { value: 0 },
       origin: { value: new THREE.Vector2(sky?.center ?? .5, sky?.horizon ?? 0) },
+      coverage: { value: new THREE.Vector2(...(sky?.scale ?? [.5, 1.5])) },
+      planet: { value: new THREE.Vector3(...(sky?.planet ?? [0, 0, 0])) },
       topColor: { value: new THREE.Color(sky?.top ?? theme.clearColor) },
       midColor: { value: new THREE.Color(sky?.middle ?? theme.clearColor) },
       horizonColor: { value: new THREE.Color(sky?.bottom ?? theme.fogColor) },
@@ -40,7 +42,8 @@ export function createSky(theme: WorldTheme): THREE.Mesh<THREE.SphereGeometry, T
       varying vec3 vDirection;
       uniform vec3 topColor, midColor, horizonColor, haze;
       uniform sampler2D landscape;
-      uniform vec2 origin;
+      uniform vec2 origin, coverage;
+      uniform vec3 planet;
       uniform float loaded;
       void main(){
         vec3 d = normalize(vDirection);
@@ -48,13 +51,20 @@ export function createSky(theme: WorldTheme): THREE.Mesh<THREE.SphereGeometry, T
         float elevation = asin(clamp(d.y, -1., 1.));
         vec3 col = mix(horizonColor, midColor, smoothstep(.0, .35, elevation));
         col = mix(col, topColor, smoothstep(.28, 1.1, elevation));
-        // The front spans about 120 degrees. Ease the panorama into its mirrored
-        // return on the back hemisphere, meeting at exactly two texture widths.
-        float u = origin.x + angle * (.318309886 + .08 * (1. - d.z));
-        float v = origin.y + elevation * 1.48;
-        float reverse = smoothstep(-.1, .7, d.z);
-        float weight = (1. - smoothstep(.85, 1., v)) * (1. - reverse * smoothstep(.31, .5, v));
-        vec3 painted = texture2D(landscape, vec2(u, v)).rgb;
+        // Ease into a mirrored return. At ±pi the two ends differ by exactly
+        // two texture widths, regardless of elevation and framing.
+        float bearing = cos(angle);
+        float curve = angle * .318309886
+          + (coverage.x - .318309886) * sin(angle) / (1. + 2.8 * (1. - bearing));
+        vec2 uv = origin + vec2(curve, elevation * coverage.y);
+        // Correct the local stretch of a 3:1 painting without bending the skyline.
+        vec2 offset = uv - planet.xy;
+        float lens = 1. - smoothstep(.13, .31, length(offset * vec2(3., 1.)));
+        uv += lens * vec2(offset.x * planet.z, .34 * offset.x * sign(curve));
+        float v = uv.y;
+        float reverse = 1. - smoothstep(.2, .66, bearing);
+        float weight = (1. - smoothstep(.96, 1.36, v)) * (1. - reverse * smoothstep(.31, .5, v));
+        vec3 painted = texture2D(landscape, uv).rgb;
         col = mix(col, painted, loaded * weight);
         col = mix(haze, col, smoothstep(-.045, .018, elevation));
         gl_FragColor = vec4(col, 1.);
@@ -99,7 +109,6 @@ export function addGroundLighting(scene: THREE.Scene, obstacles: readonly WorldO
     const mesh = new THREE.InstancedMesh(shape, material, count);
     mesh.name = glow ? 'Doorway pools of light' : 'Contact shadows';
     mesh.renderOrder = glow ? 2 : 1;
-    mesh.addEventListener('removed', () => mesh.dispose());
     scene.add(mesh);
     return mesh;
   };

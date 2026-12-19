@@ -11,7 +11,7 @@ const {signal,GellyWorldComponent,GellyJoystickController,GellyCameraController,
 const world=Object.create(GellyWorldComponent.prototype);
 let movement=[0,0],stick,orbits=[];
 Object.assign(world,{enteringPortal:signal(null),mobileControls:signal(false),movementPointer:null,cameraPointer:null,
- scene:{orbitCamera:(...args)=>orbits.push(args)},
+ scene:{orbitCamera:(...args)=>orbits.push(args),isPlayerAt:()=>false},
  joystick:new GellyJoystickController(s=>stick=s,(x,z)=>movement=[x,z])});
 const captures=new Set();
 const surface={getBoundingClientRect:()=>({left:0,top:0,height:800}),setPointerCapture:id=>captures.add(id),hasPointerCapture:id=>captures.has(id),releasePointerCapture:id=>captures.delete(id)};

@@ -27,6 +27,7 @@ for (const portal of GELLY_PORTALS) {
       scene, player, portals: GELLY_PORTALS, nearbyPortal: portal, entry: null,
       input: { getMovement: () => ({ x: 1, z: -1 }) }, cameraController: camera,
       clock: { update() {}, getDelta: () => 1 / fps, getElapsed: () => 0 },
+      quality: { sample: () => false },
       environment: null, hallAnimations: [], renderer: { render() {} }, css2dRenderer: { render() {} },
       pulseGlows() {}, onNearPortal() {}, onEntryStart() { starts++; },
       onEnterPortal: p => routes.push(p.route),

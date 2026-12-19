@@ -1,4 +1,5 @@
 import { WorldRenderQuality } from './world-render-quality';
+import { addGroundLighting, createReflections, createSky } from './world-atmosphere';
 import * as THREE from 'three';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -34,6 +35,7 @@ export class GellyWorldScene {
   private renderer!: THREE.WebGLRenderer;
   private css2dRenderer!: CSS2DRenderer;
   private composer: EffectComposer | null = null;
+  private reflections?: THREE.WebGLRenderTarget;
   private scene!: THREE.Scene;
   private cameraController!: GellyCameraController;
   private player!: GellyPlayerController;
@@ -81,14 +83,14 @@ export class GellyWorldScene {
     console.log('[GellyWorld] init —', w, 'x', h);
 
     this.quality = new WorldRenderQuality(navigator.maxTouchPoints > 0, window.devicePixelRatio, w, h);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.quality.mobile });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas });
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.shadowMap.enabled = !this.quality.mobile;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setClearColor(this.theme.clearColor);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = .9;
 
     this.css2dRenderer = new CSS2DRenderer();
     this.css2dRenderer.setSize(w, h);
@@ -100,6 +102,11 @@ export class GellyWorldScene {
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(this.theme.fogColor, this.theme.fogDensity);
+    if (this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float')) {
+      this.reflections = createReflections(this.renderer, this.quality.mobile);
+      this.scene.environment = this.reflections.texture;
+      this.scene.environmentIntensity = .17;
+    }
 
     this.cameraController = new GellyCameraController(w / h);
 
@@ -109,6 +116,7 @@ export class GellyWorldScene {
     this.buildSky();
 
     this.environment?.build(this.scene);
+    addGroundLighting(this.scene, this.environment?.obstacles ?? [], this.portals);
     if (this.quality.mobile) {
       // Every point light adds fragment-shader work across the entire scene.
       // Keep the primary world lights; crystals retain their emissive materials.
@@ -169,6 +177,12 @@ export class GellyWorldScene {
     moon.shadow.normalBias = .035;
     moon.shadow.bias = -.0002;
     this.scene.add(moon);
+    const rim = this.theme.rimLight;
+    if (rim) {
+      const light = new THREE.DirectionalLight(rim.color, rim.intensity);
+      light.position.set(-20, 13, -22);
+      this.scene.add(light);
+    }
 
     for (const al of accentLights) {
       const light = new THREE.PointLight(al.color, al.intensity, al.distance);
@@ -276,54 +290,10 @@ export class GellyWorldScene {
 
   // ─── Sky ─────────────────────────────────────────────────────────────────────
   //
-  // Gradient sky dome from deep-purple zenith → warm purple-pink horizon.
-  // Stars are placed on the inner dome surface so they are always visible.
-
   private buildSky(): void {
     this.skyDome = new THREE.Group();
     this.scene.add(this.skyDome);
-    // Gradient dome — custom shader so scene fog never affects it
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        cloudStrength: { value: this.theme.sky?.clouds === false ? 0 : 1 },
-        topColor:  { value: new THREE.Color(this.theme.sky?.top ?? 0x2D4DCC) },  // Deep blue zenith — Art Bible
-        midColor:  { value: new THREE.Color(this.theme.sky?.middle ?? 0x3935a0) },  // Violet mid-sky
-        botColor:  { value: new THREE.Color(this.theme.sky?.bottom ?? 0xe18bcb) },  // Warm pink horizon
-        hazeColor: { value: new THREE.Color(this.theme.sky?.haze ?? 0xeeafd6) },  // Soft lower haze
-      },
-      vertexShader: `
-        varying vec3 vDirection;
-        void main() {
-          vDirection = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float cloudStrength;
-        uniform vec3 topColor;
-        uniform vec3 midColor;
-        uniform vec3 botColor;
-        uniform vec3 hazeColor;
-        varying vec3 vDirection;
-        void main() {
-          vec3 direction = normalize(vDirection);
-          float t = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 col = mix(hazeColor, botColor, smoothstep(0.0, 0.35, t));
-          col = mix(col, midColor, smoothstep(0.28, 0.62, t));
-          col = mix(col, topColor, smoothstep(0.55, 1.0, t));
-          // Layered cloud banks around the horizon, with softly scalloped edges.
-          float azimuth = atan(direction.z, direction.x);
-          float cloudLine = .085 + .045 * sin(azimuth * 9.) + .022 * sin(azimuth * 23.);
-          float clouds = exp(-pow((direction.y - cloudLine) / .045, 2.));
-          clouds *= .5 + .5 * sin(azimuth * 6. + .7);
-          col = mix(col, vec3(.64, .28, .65), clouds * .58 * cloudStrength);
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-    this.skyDome.add(new THREE.Mesh(new THREE.SphereGeometry(280, 32, 16), skyMat));
+    this.skyDome.add(createSky(this.theme));
 
     // Stars distributed over the upper hemisphere — fog: false so they never fade
     const COUNT = 600;
@@ -355,13 +325,16 @@ export class GellyWorldScene {
   // GPU time on mobile GPUs.
 
   private buildPostProcessing(w: number, h: number): void {
-    const isMobile = this.quality.mobile;
-    if (isMobile) return;
+    if (this.quality.mobile || !this.reflections) return;
 
     this.composer = new EffectComposer(this.renderer);
+    // Only the scene pass needs multisampling. Bloom is blended into the same buffer.
+    if (this.quality.pixelRatio <= 1 && w * h < 2_100_000) {
+      this.composer.readBuffer.samples = Math.min(4, this.renderer.capabilities.maxSamples);
+    }
     this.composer.addPass(new RenderPass(this.scene, this.cameraController.camera));
 
-    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.33, 0.40, 0.88);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), .22, .28, 1.05);
     this.composer.addPass(bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -594,9 +567,12 @@ export class GellyWorldScene {
     this.environment?.destroy();
     this.scene.traverse(object => { gsap.killTweensOf(object.position); gsap.killTweensOf(object.scale); gsap.killTweensOf(object.rotation); });
     this.css2dRenderer.domElement.remove();
+    this.composer?.passes.forEach(pass => pass.dispose());
     this.composer?.dispose();
-    this.renderer.dispose();
+    this.scene.environment = null;
+    this.reflections?.dispose();
     disposeObject(this.scene);
     this.scene.clear();
+    this.renderer.dispose();
   }
 }
