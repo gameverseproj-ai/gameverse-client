@@ -10,8 +10,12 @@ import { toApiError } from './api-error';
  * Signs every server call with the stored session, starting one first if a
  * screen asks for data before sign-in has finished, and turns failures into an
  * {@link ApiError} carrying the server's own message and code. A rejected
- * session is dropped so the next call can start a fresh one.
+ * session is dropped so the next call can start a fresh one. A 401 from a
+ * provider sign-in or attach call rejects the Google or Telegram proof, not
+ * the session, so the session in hand is kept.
  */
+const PROVIDER_CALL = /^\/api\/auth\/(attach\/)?(google|telegram|telegram\/web)$/;
+
 export const serverApiInterceptor: HttpInterceptorFn = (req, next) => {
   const baseUrl = inject(API_BASE_URL);
   // Match the API prefix, not just the origin: with a same-origin base ('')
@@ -28,7 +32,8 @@ export const serverApiInterceptor: HttpInterceptorFn = (req, next) => {
       : req;
     return next(request).pipe(
       catchError((error: HttpErrorResponse) => {
-        if (error.status === 401) session.clear();
+        const providerCall = PROVIDER_CALL.test(req.url.slice(baseUrl.length).split('?')[0]);
+        if (error.status === 401 && !providerCall) session.clear();
         return throwError(() => toApiError(error.status, error.error, error.message));
       }),
     );

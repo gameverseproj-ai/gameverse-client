@@ -1,9 +1,12 @@
 import { isPlatformBrowser } from '@angular/common';
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
-import { EMPTY, Observable, defer, catchError, finalize, switchMap, of, take, tap, timeout } from 'rxjs';
+import { EMPTY, Observable, defer, catchError, finalize, map, switchMap, of, take, tap, throwError, timeout } from 'rxjs';
 import { AUTH_API } from '../api/auth.api';
 import { AuthResponse, ClientMode, ProviderCredential, clientMode } from '../models/auth.model';
 import { LanguageService } from '../i18n/language.service';
+
+const UNAVAILABLE = 'Sign-in is unavailable. You can keep playing.';
+const TELEGRAM_EXPIRED = 'Telegram sign-in has expired. Close the app and open it again to sign in.';
 
 @Injectable({providedIn: 'root'})
 export class AuthService {
@@ -16,6 +19,7 @@ export class AuthService {
   readonly dismissed = signal(false);
   private readonly platformId = inject(PLATFORM_ID);
   private initialization?: Promise<void>;
+  private telegramRefused = false;
 
   /** Startup must finish restoring an account (or a guest) before navigation. */
   init(): Promise<void> {
@@ -37,9 +41,12 @@ export class AuthService {
         const initData = this.telegramInitData();
         if (!session?.anonymous || !initData) return of(session);
         // Finish the signed Mini App login before loading worlds and preferences.
-        return this.api.attach({ kind: 'telegram', body: { initData } }).pipe(
-          catchError(() => {
-            this.error.set('Sign-in is unavailable. You can keep playing.');
+        // Nothing has been loaded for the guest yet, so switching accounts needs no reload.
+        const credential: ProviderCredential = { kind: 'telegram', body: { initData } };
+        return this.attachOrSwitch(credential).pipe(
+          map(result => result.session),
+          catchError(err => {
+            this.error.set(this.failure(err, credential));
             return of(session);
           }),
         );
@@ -49,7 +56,7 @@ export class AuthService {
       finalize(() => { this.busy.set(false); done(); }),
     ).subscribe({
       next: session => this.session.set(session),
-      error: () => this.error.set('Sign-in is unavailable. You can keep playing.'),
+      error: () => this.error.set(UNAVAILABLE),
     });
   }
 
@@ -81,7 +88,9 @@ export class AuthService {
   /** Inside the Telegram Mini App the signed initData is already in hand. */
   attachTelegram(): void {
     const initData = this.telegramInitData();
-    if (!initData) { this.error.set('Sign-in is unavailable. You can keep playing.'); return; }
+    if (!initData) { this.error.set(UNAVAILABLE); return; }
+    // Telegram signs initData once per launch; a refused one cannot succeed on a second try.
+    if (this.telegramRefused) { this.error.set(TELEGRAM_EXPIRED); return; }
     this.attach({ kind: 'telegram', body: { initData } });
   }
 
@@ -93,6 +102,37 @@ export class AuthService {
   private attach(credential: ProviderCredential): void {
     if (this.busy() || !this.session()) return;
     this.busy.set(true); this.error.set('');
-    this.api.attach(credential).pipe(take(1),timeout(10000),finalize(() => this.busy.set(false))).subscribe({ next: session => this.session.set(session), error: err => this.error.set(err?.code === 'IDENTITY_ALREADY_LINKED' ? 'This account belongs to another player. Your current progress is unchanged.' : 'Sign-in is unavailable. You can keep playing.') });
+    this.attachOrSwitch(credential).pipe(take(1), timeout(10000), finalize(() => this.busy.set(false))).subscribe({
+      next: ({ session, switched }) => {
+        this.session.set(session);
+        // Everything on screen was loaded for the guest; start again as the account.
+        if (switched) this.reload();
+      },
+      error: err => this.error.set(this.failure(err, credential)),
+    });
   }
+
+  /**
+   * Binds the provider account to the current guest. When that provider account
+   * already has an account of its own the server refuses to move it, and the
+   * answer is a normal sign-in, which switches to the existing account.
+   */
+  private attachOrSwitch(credential: ProviderCredential): Observable<{ session: AuthResponse; switched: boolean }> {
+    return this.api.attach(credential).pipe(
+      map(session => ({ session, switched: false })),
+      catchError(err => err?.code === 'IDENTITY_ALREADY_LINKED'
+        ? this.api.signIn(credential).pipe(map(session => ({ session, switched: true })))
+        : throwError(() => err)),
+    );
+  }
+
+  private failure(err: { status?: number } | null | undefined, credential: ProviderCredential): string {
+    if (credential.kind === 'telegram' && err?.status === 401) {
+      this.telegramRefused = true;
+      return TELEGRAM_EXPIRED;
+    }
+    return UNAVAILABLE;
+  }
+
+  private reload(): void { window.location.reload(); }
 }

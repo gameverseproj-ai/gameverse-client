@@ -61,6 +61,13 @@ export class HttpAuthApi implements AuthApi {
       .pipe(tap(session => this.saveAndSettleDevice(session)));
   }
 
+  /** Switches to the account that already owns this identity; the guest in hand is left behind. */
+  signIn(credential: ProviderCredential): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.base}${authEndpoint(credential, false)}`, credential.body)
+      .pipe(tap(session => this.saveAndSettleDevice(session)));
+  }
+
   /**
    * The device ID serves guests only. Once the session in hand is a signed-in
    * account the ID is forgotten, mirroring the server retiring the binding on

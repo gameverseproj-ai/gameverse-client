@@ -15,7 +15,7 @@ describe('AuthService startup', () => {
   let api: jasmine.SpyObj<AuthApi>;
   let service: AuthService;
   beforeEach(() => {
-    api = jasmine.createSpyObj<AuthApi>('AuthApi', ['me', 'anonymous', 'attach']);
+    api = jasmine.createSpyObj<AuthApi>('AuthApi', ['me', 'anonymous', 'attach', 'signIn']);
     TestBed.configureTestingModule({ providers: [
       AuthService, { provide: AUTH_API, useValue: api },
       { provide: LanguageService, useValue: { language: () => 'en' } },
@@ -79,6 +79,46 @@ describe('AuthService startup', () => {
     await service.init();
     expect(service.session()).toEqual(guest);
     expect(service.busy()).toBeFalse();
+  });
+
+  it('switches to the existing account when Telegram is already linked to it', async () => {
+    spyOn<any>(service, 'telegramInitData').and.returnValue('signed-data');
+    const reload = spyOn<any>(service, 'reload');
+    api.me.and.returnValue(of(guest));
+    api.attach.and.returnValue(throwError(() => ({ code: 'IDENTITY_ALREADY_LINKED', status: 409 })));
+    const account: AuthResponse = { ...guest, token: 'account-token', userId: 'owner', anonymous: false, identities: ['TELEGRAM'] };
+    api.signIn.and.returnValue(of(account));
+    await service.init();
+    expect(api.signIn).toHaveBeenCalledOnceWith({ kind: 'telegram', body: { initData: 'signed-data' } });
+    expect(service.session()).toEqual(account);
+    expect(service.error()).toBe('');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads after a sign-in button switches to an existing account', () => {
+    const reload = spyOn<any>(service, 'reload');
+    service.session.set(guest);
+    api.attach.and.returnValue(throwError(() => ({ code: 'IDENTITY_ALREADY_LINKED', status: 409 })));
+    const account: AuthResponse = { ...guest, token: 'account-token', userId: 'owner', anonymous: false, identities: ['GOOGLE'] };
+    api.signIn.and.returnValue(of(account));
+    service.attachGoogle('id-token');
+    expect(service.session()).toEqual(account);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(service.busy()).toBeFalse();
+  });
+
+  it('stops resending Telegram initData the server has refused', async () => {
+    spyOn<any>(service, 'telegramInitData').and.returnValue('stale-data');
+    api.me.and.returnValue(of(guest));
+    api.attach.and.returnValue(throwError(() => ({ code: null, status: 401 })));
+    await service.init();
+    expect(service.session()).toEqual(guest);
+    expect(service.error()).toContain('expired');
+    service.attachTelegram();
+    service.attachTelegram();
+    expect(api.attach).toHaveBeenCalledTimes(1);
+    expect(api.signIn).not.toHaveBeenCalled();
+    expect(service.error()).toContain('expired');
   });
 
   it('does not block startup when authorization is unavailable', async () => {

@@ -54,4 +54,16 @@ export class MockAuthApi implements AuthApi {
       return of(this.save({ ...state, anonymous: false, token: `mock:${crypto.randomUUID()}`, identities: [...new Set([...state.identities, provider] as AuthResponse['identities'])] }));
     });
   }
+  /** The fixture 'mock:linked' stands for an identity that already has its own account. */
+  signIn(credential: ProviderCredential) {
+    return defer(() => {
+      const state = this.read();
+      const proof = credential.kind === 'google' ? credential.body.idToken : credential.kind === 'telegram' ? credential.body.initData : credential.body.hash;
+      if (proof !== 'mock:linked' && proof !== 'mock:success') throw new MockAuthError('UNAUTHORIZED');
+      const provider = credential.kind === 'google' ? 'GOOGLE' : 'TELEGRAM';
+      const language = state?.language ?? 'en';
+      return of(this.save({ token: `mock:${crypto.randomUUID()}`, userId: crypto.randomUUID(), playerId: 'player-001', anonymous: false, language,
+        profile: state?.profile ?? { username: 'GellyExplorer', firstName: null, lastName: null, email: null, avatarUrl: null, language }, identities: [provider] }));
+    });
+  }
 }
