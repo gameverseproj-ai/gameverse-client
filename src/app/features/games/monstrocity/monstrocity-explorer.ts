@@ -43,10 +43,10 @@ export function buildPerson(id:number,material:Factory,style:Style){
         const tint=new T.Color(color);
         const locks=color===hair && tile===15;
         if(locks){
-            tile=id===10?10:1;
-            tint.setHex(id===9||id===3||id===11?0xffe6cc:0xffffff);
-            if(id===9||id===3||id===11)tint.multiplyScalar(2.7);
-            project=(x,y,z)=>[.5+x*1.18,.104+.046*Math.sin(y*21+z*6)];
+            // Use a narrow, continuous hair swatch along the strands, avoiding the forehead.
+            tile=1;
+            tint.multiplyScalar(4.7);
+            project=(x,y,z)=>[.406+x*.53+z*.17,.128+y*.21-z*.042];
         }
         if(color===skin && tile<0){
             tint.multiplyScalar(.68);
@@ -69,8 +69,7 @@ export function buildPerson(id:number,material:Factory,style:Style){
         add(p,new T.SphereGeometry(1,14,9).scale(a,b,c).rotateZ(angle),x,y,z,color,tile);
     }
     function box(p:T.Group,x:number,y:number,z:number,a:number,b:number,c:number,color:number,tile=-1){
-        add(p,new RoundedBoxGeometry(a,b,c,2,Math.min(a,b,c,.12)*.27),x,y,z,color,tile,
-            (x,y)=>[.5+x/a,.5-y/b]);
+        add(p,new RoundedBoxGeometry(a,b,c,2,Math.min(a,b,c,.12)*.27),x,y,z,color,tile);
     }
     function rope(p:T.Group,points:Point[],radius:number,color:number,tile=-1){
         const curve=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
@@ -83,8 +82,12 @@ export function buildPerson(id:number,material:Factory,style:Style){
     const torso=joint(root,'torso',0,.91);
     const fabric=hero?13:15, dye=hero?0xffffff:coat;
     shape(torso,[[0,-.11],[w,-.1],[w*.89,.08],[w*.8,.15],[w,.36],[w,.45],[.09,.535],[0,.54]],.64,dye,fabric);
-    oval(root,0,.876,0,w*.92,.117,.139,pants,15);
-    oval(torso,0,.55,0,.069,.10,.067,skin);
+    const pelvis=joint(root,'pelvis',0,.904);
+    oval(pelvis,0,-.027,0,w*.91,.111,.137,pants,15);
+    for(const side of [-1,1])oval(pelvis,side*.09,-.037,-.059,.105,.106,.1,pants,15);
+    // Trapezius and upper sleeves overlap when the shoulder lifts.
+    for(const side of [-1,1])oval(torso,side*w*.69,.433,0,w*.52,.082,.103,dye,fabric,-side*.24);
+    oval(torso,0,.555,0,.076,.127,.078,skin);
     // Collar and scarf wrap from the shoulders over the chest.
     const bib=new T.SphereGeometry(1,24,14).scale(w*.94,.175,.103);
     add(torso,bib,0,.401,.091,0xffffff,id,(x,y)=>[.5+.365*x/w,.862-y*.86]);
@@ -106,7 +109,7 @@ export function buildPerson(id:number,material:Factory,style:Style){
     if(hero){
         // Rounded satchel with a continuous painted flap across both pockets.
         const pack=new RoundedBoxGeometry(.36,.411,.184,4,.052);
-        add(torso,pack,0,.225,-.203,0xffffff,12,(x,y)=>[.5-x/.36,.5-y/.411]);
+        add(torso,pack,0,.225,-.203,0xffffff,12);
         for(const s of [-1,1]){
             rope(torso,[[s*.14,.29,-.208],[s*.16,.495,-.087],[s*.153,.49,.094],[s*.139,.34,.165],[s*.178,.08,.093]],.019,leather,14);
             box(torso,s*.142,.322,.173,.049,.043,.021,brass);
@@ -121,15 +124,22 @@ export function buildPerson(id:number,material:Factory,style:Style){
         rope(torso,[[w,.443,-.02],[0,.257,.182],[-w,.016,.124]],.02,leather,14);
         box(torso,-w,-.031,.059,.17,.19,.099,0xffffff,12);
     }else if(accessory==='apron'){
-        box(torso,0,-.011,.212,w*1.53,.436,.032,trim,15);
-        box(torso,.032,-.048,.238,w*.94,.145,.019,coat,15);
+        const apron=new T.PlaneGeometry(w*1.88,.332,20,10);
+        const panel=apron.getAttribute('position');
+        for(let i=0;i<panel.count;i++){
+            const x=panel.getX(i),y=panel.getY(i);
+            panel.setZ(i,.218-.11*(x/w)**2-.16*y+.052*Math.max(0,-y/.166)**2+.006*Math.cos(48*x));
+        }
+        apron.computeVertexNormals();
+        add(torso,apron,0,.036,0,trim,15);
+        box(torso,0,.03,.237,w*.74,.11,.024,coat,15);
     }else if(accessory==='vest'){
         for(const s of [-1,1])box(torso,s*w*.55,.181,.139,.132,.167,.052,trim,15);
     }else if(accessory==='scarf'||hat==='hood'){
         oval(torso,0,.421,-.119,w,.157,.094,coat,15);
     }
 
-    const head=joint(torso,'head',0,.716,.034);
+    const head=joint(torso,'head',0,.741,.034);
     // Shape the jaw and cheekbones and raise the nose bridge within the same
     // continuous mesh. Sample the portrait only on the forward hemisphere.
     const face=new T.SphereGeometry(1,48,36),pos=face.getAttribute('position');
@@ -143,12 +153,15 @@ export function buildPerson(id:number,material:Factory,style:Style){
             z*.114+Math.max(0,z)*(.029*tip+.014*bridge+.018*Math.max(0,-y)));
     }
     face.computeVertexNormals();
-    add(head,face,0,0,0,0xffffff,id,(x,y,z)=>[(cx+(z<0?x*240:x*482))/314,(eye+9-y*492)/314]);
-    for(const s of [-1,1])oval(head,s*.113,-.019,-.001,.017,.031,.021,skin);
-    oval(head,0,.031,-.052,.129,.147,.103,hair,15);
-    for(let j=-4;j<=4;j++){
+    add(head,face,0,0,0,0xffffff,id,(x,y,z)=>[(cx+x*(392+90*T.MathUtils.smoothstep(z,0,.066)))/314,(eye+9-y*492)/314]);
+    for(const s of [-1,1])oval(head,s*.113,-.012,.009,.017,.033,.023,skin);
+    oval(head,0,.028,-.047,.128,.151,.106,hair,15);
+    for(let j=-3;j<=3;j++){
         const a=j*.026;
-        rope(head,[[a*.48,.134,.023],[a,.122,-.088],[a*.96,.04,-.132+Math.abs(a)*.37],[a*.79,-.079,-.096]],.025,hair,15);
+        rope(head,[[a*.48,.134,.023],[a,.114,-.081],[a*.96,.04,-.126+Math.abs(a)*.37],[a*.79,-.079,-.096]],.025,hair,15);
+    }
+    for(const side of [-1,1]){
+        oval(head,side*.094,.043,-.033,.035,.096,.081,hair,15,side*.14);
     }
     if(hat==='cap'||hat==='beanie'||hat==='brim'){
         const hue=id===3?0xc99248:coat;
@@ -178,28 +191,38 @@ export function buildPerson(id:number,material:Factory,style:Style){
         }
     }
     for(const s of [-1,1]){
-        const arm=joint(root,'limb',s*(w+.018),1.324);
-        shape(arm,[[0,-.317],[.064,-.31],[.07,-.259],[.065,-.24],[.085,-.073],[.084,.01],[.065,.057],[0,.085]],1,dye,fabric);
+        const arm=joint(root,'limb',s*(w+.012),1.332);
+        shape(arm,[[0,-.319],[.062,-.299],[.063,-.255],[.074,-.189],[.076,-.135],[.084,-.088],[.092,-.032],[.088,.013],[.072,.052],[.045,.072],[0,.079]],1,dye,fabric);
         const elbow=joint(arm,'elbow',0,-.279);
         shape(elbow,[[0,-.263],[.036,-.235],[.055,-.133],[.061,-.098],[.061,.012],[0,.036]],1,skin,-1);
         shape(elbow,[[.062,-.143],[.074,-.11],[.067,-.087],[.073,-.057],[.064,.01]],1,dye,fabric);
         shape(elbow,[[.065,-.139],[.068,-.114]],1,trim,15);
-        oval(elbow,0,-.264,0,.036,.064,.051,skin);
-        for(let j=0;j<4;j++)oval(elbow,-s*.007,-.31,.029-j*.019,.018,.044-Math.abs(1.5-j)*.006,.011,skin);
-        oval(elbow,-s*.023,-.274,.04,.019,.04,.018,skin);
+        const wrist=joint(elbow,'wrist',0,-.224);
+        oval(wrist,0,-.039,0,.033,.061,.047,skin);
+        for(let j=0;j<4;j++){
+            const length=.037-Math.abs(1-j)*.005;
+            oval(wrist,-s*.009,-.078,.029-j*.02,.014,length,.011,skin,-1,-s*.19);
+            oval(wrist,-s*.021,-.068-length,.029-j*.02,.012,.02,.01,skin,-1,-s*.56);
+        }
+        oval(wrist,-s*.025,-.048,.038,.017,.038,.017,skin,-1,-s*.34);
         if(hero){
             shape(elbow,[[.044,-.234],[.047,-.188]],1,leather,14);
             box(elbow,s*.044,-.209,.001,.012,.029,.029,brass);
         }
-        const leg=joint(root,'limb',s*.106,.904);
+        const leg=joint(root,'limb',s*.099,.904);
         shape(leg,[[0,-.452],[.071,-.428],[.079,-.389],[.074,-.356],[.097,-.192],[.107,-.06],[.092,.039],[0,.078]],1.08,pants);
         box(leg,s*.091,-.206,0,.034,.141,.111,pants,15);
         box(leg,s*.098,-.16,0,.037,.046,.129,pants,15);
         const knee=joint(leg,'knee',0,-.427);
-        shape(knee,[[.068,-.206],[.082,-.173],[.074,-.157],[.084,-.119],[.071,-.033],[.074,.01],[0,.059]],1,pants);
-        shape(knee,[[.073,-.402],[.07,-.318],[.081,-.244],[.079,-.196],[.087,-.195],[.084,-.165]],1,leather,14);
-        box(knee,0,-.393,.049,.159,.119,.269,leather,14);
-        box(knee,0,-.453,.052,.166,.043,.28,0x322722,14);
+        shape(knee,[[.066,-.216],[.075,-.17],[.088,-.133],[.082,-.096],[.069,-.051],[.074,-.003],[.069,.035],[0,.067]],1,pants);
+        shape(knee,[[0,-.394],[.066,-.373],[.068,-.318],[.081,-.244],[.079,-.196],[.087,-.195],[.084,-.165]],1,leather,14);
+        const ankle=joint(knee,'ankle',0,-.365);
+        oval(ankle,0,-.023,.007,.072,.077,.085,leather,14);
+        oval(ankle,0,-.04,.064,.073,.055,.109,leather,14);
+        oval(ankle,0,-.059,.12,.079,.036,.076,leather,14);
+        box(ankle,0,-.092,.052,.153,.032,.266,0x322722,14);
+        oval(ankle,0,-.091,.135,.079,.016,.067,0x322722,14);
+        box(ankle,0,-.105,-.029,.138,.013,.099,0x29201e,14);
         shape(knee,[[.08,-.299],[.079,-.269]],1,0x55342a,14);
         box(knee,s*.078,-.284,0,.011,.032,.037,brass);
         for(let j=0;j<4;j++)rope(knee,[[-.039,-.207-j*.035,.076],[0,-.222-j*.035,.081],[.039,-.208-j*.035,.076]],.004,trim);
@@ -212,30 +235,6 @@ export function buildPerson(id:number,material:Factory,style:Style){
     }
     if(id===0)root.scale.set(.94,.975,.94);
     if(id===1)root.scale.set(1.02,1.035,1);
-    root.userData['limbs']=root.children.filter(c=>c.name==='limb');
-    root.userData['torso']=torso;
-    root.userData['head']=head;
+    root.userData['build']=id;
     return root;
-}
-
-export function posePerson(root:T.Group,phase:number,weight:number,time:number){
-    const torso:T.Group=root.userData['torso'],head:T.Group=root.userData['head'];
-    const swing=Math.sin(phase)*weight;
-    torso.rotation.y=.13*swing;
-    torso.rotation.z=.028*Math.cos(phase)*weight;
-    torso.position.y=.91+.006*Math.sin(time*2.25);
-    head.rotation.y=-.09*swing+.105*Math.sin(time*1.3)*(1-weight);
-    head.rotation.x=.029*Math.sin(phase*2-.45)*weight+.021*Math.cos(time*1.8);
-    const limbs:T.Group[]=root.userData['limbs'];
-    limbs.forEach((limb,i)=>{
-        const side=i<2?-1:1,cycle=phase+(i<2?0:Math.PI);
-        if(i%2===0){
-            limb.rotation.set(-side*swing*.44+.08,0,side*(.109+.026*Math.sin(time*2)));
-            limb.children[0].rotation.x=-.225-weight*(.37+.19*Math.cos(cycle-.5));
-        }else{
-            const bend=.075+weight*(.14+.74*Math.max(0,-Math.cos(cycle)));
-            limb.rotation.x=side*swing*.54-bend*.48;
-            limb.children[0].rotation.x=bend;
-        }
-    });
 }

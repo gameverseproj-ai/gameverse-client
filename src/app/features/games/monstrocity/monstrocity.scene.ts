@@ -2,7 +2,8 @@ import { Guardian, MonsterArt } from './monstrocity-gait';
 import { createCitizen } from './monstrocity-citizen';
 import { residentPose, residentRoute } from './monstrocity-residents';
 import { worldInput } from './monstrocity.input';
-import { createExplorer, posePerson, townMaterial } from './monstrocity-explorer';
+import { PersonWalk } from './monstrocity-walk';
+import { createExplorer, townMaterial } from './monstrocity-explorer';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -29,7 +30,8 @@ export class MonstrocityScene {
     private interiors: {building:typeof BUILDINGS[number];roof:T.Group;walls:T.Group}[] = [];
     private player = new T.Group();
     private readonly wardrobe = townMaterial();
-    private limbs: T.Group[] = [];
+    private playerWalk:PersonWalk;
+    private residentWalks:PersonWalk[]=[];
     private npcs: T.Group[] = [];
     private npcTime=0;
     private npcRun='';
@@ -40,8 +42,6 @@ export class MonstrocityScene {
     private searched = new Set<string>();
     private lootRun = '';
     private clock = 0;
-    private walked = 0;
-    private strideWeight = 0;
     private movementStart = new T.Vector3();
     private movementTime = 1;
     private movementDuration = .25;
@@ -181,12 +181,13 @@ export class MonstrocityScene {
         ring.rotation.x=-Math.PI/2; ring.position.y=.02; this.playerMarker.add(ring);
         const arrowShape=new T.Shape();arrowShape.moveTo(-.13,.48);arrowShape.lineTo(0,.74);arrowShape.lineTo(.13,.48);arrowShape.closePath();
         const arrow=new T.Mesh(new T.ShapeGeometry(arrowShape),new T.MeshBasicMaterial({color:0xf0d494,side:T.DoubleSide}));arrow.rotation.x=Math.PI/2;arrow.position.y=.03;this.playerMarker.add(arrow);this.world.add(this.playerMarker);
-        this.limbs = this.player.children.filter(c => c.name === 'limb') as T.Group[];
+        this.playerWalk=new PersonWalk(this.player);
         for (let i = 0; i < this.map.residents.length; i++) {
             const person = createCitizen(i,()=>this.wardrobe);
             person.scale.multiplyScalar(.94);
             this.world.add(person);
             this.npcs.push(person);
+            this.residentWalks.push(new PersonWalk(person));
         }
 
     }
@@ -527,21 +528,10 @@ export class MonstrocityScene {
                 delta.setLength(maxStep);
                 this.player.position.copy(previous).add(delta);
             }
-            const moving=delta.length()>.001 && !paused && !r.combat;
-            this.strideWeight=T.MathUtils.lerp(this.strideWeight,moving?1:0,1-Math.exp(-dt*14));
-            if(moving) {
-                const facing=Math.atan2(delta.x,delta.z);
-                const turn=Math.atan2(Math.sin(facing-this.player.rotation.y),Math.cos(facing-this.player.rotation.y));
-                this.player.rotation.y+=turn*(1-Math.exp(-dt*15));
-                this.walked+=delta.length()*5;
-            }
-            this.player.position.y=Math.abs(Math.sin(this.walked))*.045*this.strideWeight;
-            posePerson(this.player,this.walked,this.strideWeight,this.clock);
-            const searching=r.search && r.nearby.find(p=>p.id===r.search!.targetId);
-            this.player.rotation.x=T.MathUtils.lerp(this.player.rotation.x,searching ? .12:0,1-Math.exp(-dt*9));
-            if(searching){
-                this.player.rotation.y=Math.atan2(searching.position.x-r.position.x,searching.position.z-r.position.z);
-                this.limbs.forEach((limb,i)=>{if(i%2===0)limb.rotation.x=-.7+(!paused?Math.sin(this.clock*6+i)*.14:0);});
+            if(!paused){
+                const searching=r.search && r.nearby.find(p=>p.id===r.search!.targetId);
+                const face=searching?Math.atan2(searching.position.x-r.position.x,searching.position.z-r.position.z):undefined;
+                this.playerWalk.update(dt,delta.x,delta.z,face,!!searching);
             }
             this.playerMarker.position.set(this.player.position.x,0,this.player.position.z);
             this.playerMarker.rotation.y=this.player.rotation.y;
@@ -598,15 +588,7 @@ export class MonstrocityScene {
             const goal=new T.Vector3(position.x,0,position.z);
             if(!npc.userData['placed']){npc.position.copy(goal);npc.userData['placed']=true;}
             const before=npc.position.clone();if(!paused)npc.position.lerp(goal,1-Math.exp(-dt*14));
-            const delta=npc.position.clone().sub(before),running=delta.length()>.004 && !paused;
-            if(running)npc.rotation.y=Math.atan2(delta.x,delta.z);
-            if(!paused){
-                const weight=T.MathUtils.lerp(npc.userData['pace']??0,running?1:0,1-Math.exp(-dt*12));
-                npc.userData['pace']=weight;
-                npc.rotation.x=weight*.075;
-                npc.position.y=Math.abs(Math.sin(pose.stride))*.045*weight;
-                posePerson(npc,pose.stride,weight,this.npcTime+i*1.37);
-            }
+            if(!paused)this.residentWalks[i].update(dt,npc.position.x-before.x,npc.position.z-before.z);
         });
         if (this.clock - this.panReleased > .65)
             this.panGoal.multiplyScalar(Math.exp(-dt * 3));
@@ -655,8 +637,8 @@ export class MonstrocityScene {
             }
         }
     }
-    setCharacter(female: boolean) { const old = this.player; this.player = this.human(female); this.player.position.copy(old.position); this.world.remove(old); old.traverse(o => { if (o instanceof T.Mesh)
-        o.geometry.dispose(); }); this.world.add(this.player); this.limbs = this.player.children.filter(c => c.name === 'limb') as T.Group[]; this.first = true; }
+    setCharacter(female: boolean) { const old = this.player; this.player = this.human(female); this.player.position.copy(old.position); this.player.rotation.y=old.rotation.y; this.world.remove(old); old.traverse(o => { if (o instanceof T.Mesh)
+        o.geometry.dispose(); }); this.world.add(this.player); this.playerWalk=new PersonWalk(this.player); this.first = true; }
     destroy() { this.disposed = true; this.monster?.destroy(); this.tiles.dispose(); this.spray.dispose(); this.leaves.dispose(); const mats = new Set<T.Material>(); this.world.traverse(o => { if (o instanceof T.Mesh || o instanceof T.LineSegments) {
         o.geometry.dispose();
         for (const m of (Array.isArray(o.material) ? o.material : [o.material]))
