@@ -41,7 +41,7 @@ describe('Neon world prototype', () => {
     hero.build(new THREE.Scene());
     const eyes = new THREE.Vector3();
     for (let i = 0; i < 220; i++) {
-      hero.update(1 / 60, { x: 0, z: i < 80 ? -1 : 0 }, i / 60);
+      hero.update(1 / 60, { x: 0, z: i < 80 ? 0 : -1 }, i / 60);
       hero.getEyePosition(eyes);
       expect(eyes.x).toBeCloseTo(0);
       expect(eyes.z).toBeGreaterThan(.6);

@@ -45,6 +45,32 @@ export class MonstrocityMusic {
     mute(muted: boolean) {
         if (this.master && this.context) this.master.gain.setTargetAtTime(muted ? 0 : .24, this.context.currentTime, .15);
     }
+    /** Short foley bypasses the music fader and follows the separate effects switch. */
+    effect(kind:'arrival'|'throw'|'hit') {
+        const c=this.context;
+        if(!c || !this.noise || this.suspended || this.disposed)return;
+        const start=c.currentTime, air=kind==='throw', arrival=kind==='arrival';
+        const length=arrival?.64:air?.24:.32;
+        const burst=c.createBufferSource(), filter=c.createBiquadFilter(), level=c.createGain();
+        burst.buffer=this.noise;
+        filter.type='bandpass';
+        filter.frequency.setValueAtTime(air?520:arrival?320:2450,start);
+        filter.frequency.exponentialRampToValueAtTime(air?2100:126,start+length);
+        level.gain.setValueAtTime(.0001,start);
+        level.gain.exponentialRampToValueAtTime(air?.19:.29,start+(air?.078:.01));
+        level.gain.exponentialRampToValueAtTime(.0001,start+length);
+        burst.connect(filter).connect(level).connect(c.destination);
+        burst.start(start);burst.stop(start+length);
+        if(air)return;
+        const bass=c.createOscillator(), envelope=c.createGain();
+        bass.frequency.setValueAtTime(arrival?92:164,start);
+        bass.frequency.exponentialRampToValueAtTime(42,start+length);
+        envelope.gain.setValueAtTime(.001,start);
+        envelope.gain.linearRampToValueAtTime(.21,start+.012);
+        envelope.gain.exponentialRampToValueAtTime(.0001,start+length);
+        bass.connect(envelope).connect(c.destination);
+        bass.start(start);bass.stop(start+length);
+    }
     private note(midi: number, time: number, duration: number, volume: number, voice: 'felt' | 'bow' | 'bass' | 'bell' = 'felt', pan = 0) {
         const c = this.context!, gain = c.createGain(), filter = c.createBiquadFilter(), stereo = c.createStereoPanner();
         const bowed = voice === 'bow';

@@ -1,82 +1,66 @@
-import * as T from 'three';
+import { Anatomy, Sculpt } from './monstrocity-sculpt';
 
-/** A separate articulated root guardian, with curved grain and a hollow amber heart. */
-export function buildTwigwalker(body:T.Group, head:T.Group, arms:T.Group[], legs:T.Group[], knees:T.Group[], materials:T.Material[]) {
-    const bark = new T.MeshStandardMaterial({color:0x79634b,roughness:.95});
-    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512;
-    const ctx=canvas.getContext('2d')!, pixels=ctx.createImageData(256,512);
-    for(let y=0;y<512;y++)for(let x=0;x<256;x++) {
-        const wave=x+3*Math.sin(y*.032)+2*Math.sin(y*.071+x*.04);
-        const fissure=Math.pow(.5+.5*Math.sin(wave*.48),16);
-        const fine=Math.sin(x*1.7+y*.09)*7+Math.sin(x*4.3+y*2.7)*4;
-        const shade=95+Math.sin(wave*.1)*17-fissure*47+fine;
-        const i=(y*256+x)*4;pixels.data[i]=shade*1.15;pixels.data[i+1]=shade*.91;pixels.data[i+2]=shade*.65;pixels.data[i+3]=255;
-    }
-    ctx.putImageData(pixels,0,0);
-    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    bark.map=texture;bark.bumpMap=texture;bark.bumpScale=.018;bark.color.set(0xe7cba8);
-    const grain = new T.MeshStandardMaterial({color:0x3d342a,roughness:1});
-    const cut = new T.MeshStandardMaterial({color:0xaa8a59,roughness:.9});
-    const moss = new T.MeshStandardMaterial({color:0x526a3d,roughness:1});
-    const amber = new T.MeshStandardMaterial({color:0xffd98c,emissive:0xffa635,emissiveIntensity:1.5,roughness:.4});
-    cut.map=texture;cut.bumpMap=texture;cut.bumpScale=.014;
-    moss.map=texture;moss.bumpMap=texture;moss.bumpScale=.02;
-    materials.push(bark,grain,cut,moss,amber);
-    const branch=(parent:T.Group, points:number[][], radius:number, material:T.Material=bark)=>{
-        const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p as [number,number,number])));
-        const geometry=new T.TubeGeometry(curve,16,radius,9,false);
-        const uv=geometry.getAttribute('uv');
-        for(let i=0;i<uv.count;i++){const u=uv.getX(i),v=uv.getY(i);uv.setXY(i,v,u)}
-        geometry.computeVertexNormals();const mesh=new T.Mesh(geometry,material);parent.add(mesh);return mesh;
-    };
-    const knot=(parent:T.Group,x:number,y:number,z:number,rx:number,ry:number,rz:number,material:T.Material=bark)=>{
-        const mesh=new T.Mesh(new T.IcosahedronGeometry(1,2),material);mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);parent.add(mesh);return mesh;
-    };
-    // Interleaved trunk ribs leave an actual dark cavity between them.
-    knot(body,0,1.95,0,.48,.76,.31,grain);
-    knot(body,0,2.02,.31,.14,.23,.07,amber);
-    for(let i=0;i<9;i++) {
-        const a=i/9*Math.PI*2, x=Math.cos(a),z=Math.sin(a);
-        branch(body,[[x*.27,1.12,z*.19],[x*.52,1.65,z*.34],[x*.48,2.19,z*.37],[x*.24,2.62,z*.23]],.105,i%3===0?cut:bark);
-        branch(body,[[x*.3,1.25,z*.23],[x*.55,1.8,z*.38],[x*.48,2.4,z*.34]],.018,grain);
-    }
-    for(const side of [-1,1]) {
-        const arm=new T.Group();arm.position.set(side*.61,2.43,0);body.add(arm);arms.push(arm);
-        knot(arm,0,0,0,.27,.25,.25,moss);
-        branch(arm,[[0,0,0],[side*.18,-.37,0],[side*.24,-.72,.06],[side*.15,-1.13,.13]],.12);
-        branch(arm,[[side*.08,-.1,.1],[side*.3,-.51,.13],[side*.21,-1.1,.25]],.043,cut);
-        knot(arm,side*.23,-.65,.06,.17,.18,.16,grain);
-        knot(arm,side*.15,-1.15,.13,.19,.18,.15);
-        for(let finger=0;finger<4;finger++) {
-            const x=side*.15+(finger-1.5)*.09;
-            branch(arm,[[x,-1.22,.16],[x+side*.035,-1.4,.18],[x+side*.05,-1.46,.27]],.035);
+export function buildTwigwalker(rig:Anatomy,s:Sculpt){
+    const {body}=rig;
+    s.section(body,'bark',[[195,1291,1291,0],[222,1218,1366,43],[264,1209,1374,69],
+        [321,1227,1351,61],[370,1238,1341,45],[407,1221,1355,52],[453,1291,1291,0]]);
+    s.oval(body,'moss',1291,240,-44,99,84,41,false);
+    const head=rig.head=s.joint(body,1291,225,49);
+    s.section(head,'bark',[[130,1291,1291,0,29],[145,1254,1328,36,41],
+        [174,1239,1343,53,53],[205,1241,1341,51,62],[232,1261,1319,35,77],[256,1291,1291,0,83]]);
+    s.oval(head,'stone',1291,211,110,14,32,13);
+    s.section(head,'leaf',[[45,1291,1291,0,11],[78,1278,1305,11,19],[138,1283,1299,10,50],[157,1291,1291,0,61]]);
+    for(const side of [-1,1]){
+        const x=(offset:number)=>1291+side*offset;
+        const span=(y:number,offset:number,width:number,depth:number,z=0):[number,number,number,number,number]=>
+            [y,x(offset)-width,x(offset)+width,depth,z];
+        const eye=s.joint(head,x(32),197,102);
+        rig.eyes.push(eye);
+        s.oval(eye,'bark',x(32),197,102,13,16,9);
+        const ear=s.joint(head,x(42),159,24);
+        rig.ears.push(ear);
+        s.section(ear,'leaf',[span(13,212,0,0,-37),span(33,188,20,5,-34),span(65,153,53,13,-22),
+            span(93,133,69,19,-11),span(120,112,61,18,0),span(146,83,44,11,18),span(172,39,0,0,27)]);
+        s.cord(ear,'bark',4,[[x(38),164,31],[x(84),127,28],[x(153),71,0],[x(198),27,-29]]);
+        s.oval(head,'bark',x(58),172,27,17,17,13);
+        s.cord(body,'bark',9,[[x(41),403,8],[x(66),318,-29],[x(44),281,-74],[1291,244,-79]]);
+        s.oval(body,'moss',x(77),225,-16,43,52,38);
+        const arm=s.joint(body,x(72),259,0);
+        rig.arms.push(arm);
+        s.section(arm,'bark',[span(230,72,0,0),span(259,76,33,37),span(297,91,35,36),
+            span(345,119,25,26),span(374,134,0,0)]);
+        s.oval(arm,'leaf',x(84),277,21,26,28,21);
+        const elbow=s.joint(arm,x(127),351,0);
+        rig.elbows.push(elbow);
+        s.section(elbow,'bark',[span(318,121,0,0),span(350,128,23,26),span(391,148,31,33),
+            span(451,166,21,19),span(484,171,26,21),span(498,171,0,0)]);
+        s.cord(elbow,'moss',5,[[x(137),347,-12],[x(172),388,-11],[x(192),462,-2],[x(197),488,8]]);
+        const hand=s.joint(elbow,x(166),466,0);
+        rig.hands.push(hand);
+        s.oval(hand,'bark',x(166),496,2,34,38,34);
+        for(let j=0;j<3;j++){
+            const o=167+j*14, y=568+j*18;
+            s.section(hand,'bark',[span(483,o-9,0,0),span(510,o,11,12,11-j*13),
+                span(549,o+2,10,11,21-j*12),span(y,o-9,12,9,32-j*9),
+                span(y+12,141+j*9,13,7,36-j*6),span(y+16,117+j*6,0,0,38)]);
         }
-        const hip=new T.Group();hip.position.set(side*.28,1.2,0);body.add(hip);legs.push(hip);
-        branch(hip,[[0,0,0],[side*.09,-.27,0],[0,-.55,.04]],.16);
-        const knee=new T.Group();knee.position.y=-.55;hip.add(knee);knees.push(knee);
-        knot(knee,0,0,.03,.18,.17,.16,moss);
-        branch(knee,[[0,0,0],[-side*.06,-.23,.02],[side*.02,-.48,.13]],.125);
-        for(let toe=0;toe<3;toe++) branch(knee,[[0,-.43,.1],[(toe-1)*.12,-.54,.28],[(toe-1)*.18,-.56,.45]],.065);
-        // Shoulder saplings, asymmetric branches and small leaf clusters.
-        for(let j=0;j<3;j++) {
-            const x=side*(.43+j*.12),y=2.48+j*.045;
-            branch(body,[[x,y,-.13],[x+side*.13,y+.24,-.18],[x+side*(.25+j*.05),y+.38,-.12]],.035);
-            knot(body,x+side*.18,y+.3,-.14,.12,.065,.07,moss);
+        s.section(hand,'bark',[span(469,153,0,0),span(493,137,13,12,12),span(529,116,11,10,33),span(562,115,0,0,40)]);
+        const leg=s.joint(body,x(41),421,0);
+        rig.legs.push(leg);
+        s.section(leg,'bark',[span(387,43,0,0),span(421,46,32,38),span(467,44,38,42),span(522,40,32,35),
+            span(582,40,21,23),span(600,40,0,0)]);
+        s.oval(leg,'moss',x(60),440,-17,23,49,22);
+        const knee=s.joint(leg,x(41),581,0);
+        rig.knees.push(knee);
+        s.section(knee,'bark',[span(541,41,0,0),span(581,40,24,27),span(621,48,36,36),span(656,52,29,24),
+            span(714,49,17,17),span(758,49,19,20),span(783,49,0,0)]);
+        s.oval(knee,'leaf',x(40),581,21,19,26,17);
+        const foot=s.joint(knee,x(41),754,0);
+        rig.ankles.push(foot);
+        s.section(foot,'bark',[span(717,48,0,0),span(753,49,15,20),span(797,54,32,39),span(832,65,47,52),span(845,65,0,0)]);
+        for(let j=0;j<4;j++){
+            s.section(foot,'bark',[span(764,48,0,0),span(798,34+j*15,9,13,29),
+                span(833,16+j*33,14,22,63),span(849,15+j*38,14,21,78),span(856,15+j*38,0,0,79)]);
         }
-    }
-    head.position.set(0,2.7,.12);body.add(head);
-    knot(head,0,.02,0,.33,.38,.25,grain);
-    // Wooden mask with deep eye sockets; amber eyes are inset beneath brows.
-    for(const side of [-1,1]) {
-        branch(head,[[side*.08,-.29,.18],[side*.28,-.1,.23],[side*.3,.21,.17],[side*.1,.36,.1]],.085,cut);
-        branch(head,[[side*.025,.09,.24],[side*.13,.15,.28],[side*.27,.13,.22]],.055,bark);
-        knot(head,side*.13,.035,.245,.07,.04,.025,amber);
-        branch(head,[[side*.2,.26,0],[side*.35,.5,-.04],[side*.43,.77,0]],.045);
-        branch(head,[[side*.35,.49,-.04],[side*.54,.57,-.04],[side*.65,.68,0]],.026);
-    }
-    branch(head,[[0,-.28,.16],[.02,-.15,.27],[0,.01,.29]],.05,bark);
-    for(let i=0;i<15;i++) {
-        const a=i*2.399;
-        knot(body,Math.sin(a)*.48,1.5+(i%6)*.17,Math.cos(a)*.35,.09,.055,.08,moss);
     }
 }

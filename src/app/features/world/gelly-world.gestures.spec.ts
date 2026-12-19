@@ -4,7 +4,7 @@ import { GellyWorldComponent } from './gelly-world.component';
 describe('World double tap', () => {
   let component: GellyWorldComponent;
   let surface: HTMLDivElement;
-  let scene: { isPlayerAt: jasmine.Spy; playAction: jasmine.Spy; orbitCamera: jasmine.Spy };
+  let scene: { isPlayerAt: jasmine.Spy; playAction: jasmine.Spy; orbitCamera: jasmine.Spy; endCameraOrbit: jasmine.Spy };
   function pointer(type: string, time: number, x = 200): PointerEvent {
     const event = new PointerEvent(type, { pointerId: 1, pointerType: 'touch', clientX: x, clientY: 200 });
     Object.defineProperties(event, { currentTarget: { value: surface }, target: { value: surface }, timeStamp: { value: time } });
@@ -17,7 +17,7 @@ describe('World double tap', () => {
   beforeEach(() => {
     // Exercise the gesture handlers without creating a WebGL world or network session.
     component = Object.create(GellyWorldComponent.prototype);
-    scene = { isPlayerAt: jasmine.createSpy().and.returnValue(true), playAction: jasmine.createSpy(), orbitCamera: jasmine.createSpy() };
+    scene = { isPlayerAt: jasmine.createSpy().and.returnValue(true), playAction: jasmine.createSpy(), orbitCamera: jasmine.createSpy(), endCameraOrbit: jasmine.createSpy() };
     Object.assign(component, { scene, enteringPortal: signal(null), mobileControls: signal(false), movementPointer: null, cameraPointer: null, lastPlayerTap: null });
     surface = document.createElement('div');
     spyOn(surface, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 0, 400, 800));
@@ -43,6 +43,7 @@ describe('World double tap', () => {
     component.onPointerMove(pointer('pointermove', 180, 240));
     component.onPointerEnd(pointer('pointerup', 200, 240));
     expect(scene.orbitCamera).toHaveBeenCalled();
+    expect(scene.endCameraOrbit).toHaveBeenCalledTimes(1);
     expect(scene.playAction).not.toHaveBeenCalled();
     component.onPointerDown(pointer('pointerdown', 250));
     component.onPointerEnd(pointer('pointercancel', 280));

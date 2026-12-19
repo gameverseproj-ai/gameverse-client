@@ -520,19 +520,12 @@ export class GellyWorldScene {
     if (!this.entry) this.cameraController.orbit(dx, dy);
   }
 
+  endCameraOrbit(): void { this.cameraController.endOrbit(); }
+
   setCameraMode(mode: CameraMode): void {
     if (this.entry) return;
     this.cameraController.setMode(mode);
     this.player.setFirstPerson(mode === 'first-person');
-    const returnPortal = this.portals.find(portal => portal.id === this.returnPortalId);
-    if (returnPortal) {
-      // Outside the collision box and automatic-entry radius, still close enough
-      // to see the entrance prompt. Facing the door keeps the castle in view.
-      const door=portalEntrance(returnPortal), facing=portalFacing(returnPortal);
-      const side=new THREE.Vector3(facing.z,0,-facing.x);
-      const point=[0,-3,3,-5,5].map(offset=>door.clone().addScaledVector(facing,4).addScaledVector(side,offset)).find(p=>!(this.environment?.obstacles??[]).some(o=>Math.abs(p.x-o.x)<o.halfWidth+1&&Math.abs(p.z-o.z)<o.halfDepth+1))??door.clone().addScaledVector(facing,4);
-      this.player.placeAt(point.x,point.z,Math.atan2(door.x-point.x,door.z-point.z));
-    }
     this.cameraController.init(this.player.position, this.player.heading, this.player.eyes);
   }
 

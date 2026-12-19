@@ -14,7 +14,7 @@ export class GellyHeroRenderer implements HeroRenderer {
   private readonly shadow = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), new THREE.MeshBasicMaterial({color: 0x211343, transparent: true, opacity: .24, depthWrite: false}));
   private readonly halo = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.56, 64), new THREE.MeshBasicMaterial({color: 0xff94dd, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false}));
   private focus = false;
-  private idle = 2;
+  private greeting = true;
   private readonly sprout = new THREE.Group();
   private gait = 0;
   private blend = 0;
@@ -136,13 +136,13 @@ export class GellyHeroRenderer implements HeroRenderer {
     if(action==='wave' && this.jumpTime<0)this.waveTime=0;
   }
 
-  update(delta: number, movement: {x:number;z:number}, time: number): void {
+  update(delta: number, movement: { x: number; z: number; turning?: boolean }, time: number): void {
     const speed=Math.hypot(movement.x,movement.z);
     this.blend=speed === 0 ? 0 : THREE.MathUtils.damp(this.blend,Math.min(speed,1.6),10,delta);
     this.gait+=delta*(9+speed*3);
-    this.idle = speed > .05 ? 0 : this.idle + delta;
+    if (speed > 0 || movement.turning) this.greeting = false;
     if (speed > .05) this.waveTime = -1;
-    const greeting = this.idle > 1.25 && !this.focus;
+    const greeting = this.greeting && !this.focus;
     this.rig.rotation.y = THREE.MathUtils.damp(this.rig.rotation.y, greeting ? Math.PI - .12 : 0, 7, delta);
     this.sprout.rotation.z = .13 * Math.sin(time * 3) + this.blend * .25 * Math.sin(this.gait);
     let lift=0, stretch=1;

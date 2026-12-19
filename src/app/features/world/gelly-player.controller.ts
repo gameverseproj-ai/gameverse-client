@@ -87,7 +87,7 @@ export class GellyPlayerController {
     if (!this.blocked(this.position.x, z)) this.position.z = z;
     // Collision substeps stay small; animate the rig only once per rendered frame.
     if (visualDelta > 0) {
-      this.heroRenderer.update(visualDelta, {x: this.velocity.x, z: this.velocity.y}, this.elapsedTime);
+      this.heroRenderer.update(visualDelta, {x: this.velocity.x, z: this.velocity.y, turning: targetTurn !== 0}, this.elapsedTime);
       this.heroRenderer.mesh.rotation.y = this.heading;
       this.updateEyes();
     }

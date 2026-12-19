@@ -1,7 +1,8 @@
+import { Guardian, MonsterArt } from './monstrocity-gait';
 import { createCitizen } from './monstrocity-citizen';
 import { residentPose, residentRoute } from './monstrocity-residents';
 import { worldInput } from './monstrocity.input';
-import { createExplorer } from './monstrocity-explorer';
+import { createExplorer, posePerson, townMaterial } from './monstrocity-explorer';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -21,17 +22,19 @@ export class MonstrocityScene {
     private followReady = false;
     private cameraRay = new T.Raycaster();
     private cameraObstacles: T.Mesh[] = [];
-    private fightCamera = new T.PerspectiveCamera(55, 1, .1, 120);
+
     private renderer: T.WebGLRenderer;
     private materials = new Map<string, T.MeshStandardMaterial>();
     private staticMeshes: T.Mesh[] = [];
     private interiors: {building:typeof BUILDINGS[number];roof:T.Group;walls:T.Group}[] = [];
     private player = new T.Group();
+    private readonly wardrobe = townMaterial();
     private limbs: T.Group[] = [];
     private npcs: T.Group[] = [];
     private npcTime=0;
     private npcRun='';
-    private lights: T.Mesh[] = [];
+    private readonly spray=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshBasicMaterial({color:0xc6f7fc,transparent:true,opacity:.72}),64);
+    private readonly droplet=new T.Object3D();
     private markers: T.Group[] = [];
     private lootCrates = new Map<string,{outline:T.LineSegments;lid:T.Group}>();
     private searched = new Set<string>();
@@ -51,7 +54,22 @@ export class MonstrocityScene {
     private panReleased = 0;
     private sun = new T.DirectionalLight(0xffe2ac, 3);
     private ambient = new T.HemisphereLight(0xc5d7dc, 0x675345, 2.2);
-    private monster: T.Sprite;
+    private monster?: Guardian;
+    private encounter?: string;
+    private arrival=0;
+    private readonly warning=new T.Group();
+    private readonly warningRing=new T.Mesh(new T.RingGeometry(1.12,1.17,64),
+        new T.MeshBasicMaterial({color:0xffbc54,transparent:true,depthWrite:false,side:T.DoubleSide}));
+    private readonly leaves=new T.InstancedMesh(new T.OctahedronGeometry(1),
+        new T.MeshBasicMaterial(),32);
+    private readonly petal=new T.Object3D();
+    private readonly lanterns=new T.Group();
+    private readonly pools=new T.MeshBasicMaterial({color:0xffac46,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+    private readonly sky=new T.Color(0xb8c9c7);
+    private readonly daylight=new T.Color(0xb8c9c7);
+    private readonly sunset=new T.Color(0xc08875);
+    private readonly dusk=new T.Color(0x1f3449);
+    private readonly tiles = new T.MeshStandardMaterial({color:0xd98962});
     private textures: T.Texture[] = [];
     private first = true;
     private disposed = false;
@@ -94,6 +112,27 @@ export class MonstrocityScene {
                 this.box(.09, .07, 4, side * (this.map.extent+1), .9, i, 0x576456);
             }
         }
+        const canvasLight=document.createElement('canvas');
+        canvasLight.width=canvasLight.height=128;
+        const ctx=canvasLight.getContext('2d')!;
+        const grad=ctx.createRadialGradient(64,64,0,64,64,64);
+        grad.addColorStop(0,'#fff'); grad.addColorStop(.42,'#ffffff65'); grad.addColorStop(1,'#ffffff00');
+        ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
+        this.pools.map=new T.CanvasTexture(canvasLight);
+        this.textures.push(this.pools.map);
+        this.world.add(this.lanterns);
+        this.warningRing.rotation.x=-Math.PI/2;
+        this.warningRing.position.y=.085;
+        this.warning.add(this.warningRing,this.leaves);
+        this.warning.visible=false;
+        this.world.add(this.warning);
+        for(let i=0;i<this.leaves.count;i++){
+            this.leaves.setColorAt(i,new T.Color([0xf9bf46,0x9dae46,0xe57e35,0xffe7a2][i%4]));
+        }
+        this.tiles.map=this.texture('stone');
+        this.tiles.map.repeat.set(2,1);
+        this.tiles.bumpMap=this.tiles.map;
+        this.tiles.bumpScale=.09;
         for (const b of this.map.buildings)
             this.building(b);
         for (const x of [-24, -16, -8, 0, 8, 16, 24]) {
@@ -135,6 +174,7 @@ export class MonstrocityScene {
         }
         this.bus(15, -7);
         this.batch();
+        this.textures.push(this.wardrobe.map!);
         this.player = this.human(false);
         this.world.add(this.player);
         const ring = new T.Mesh(new T.RingGeometry(.37, .43, 32), new T.MeshBasicMaterial({color:0xf0d494,transparent:true,opacity:.7,depthWrite:false}));
@@ -143,18 +183,12 @@ export class MonstrocityScene {
         const arrow=new T.Mesh(new T.ShapeGeometry(arrowShape),new T.MeshBasicMaterial({color:0xf0d494,side:T.DoubleSide}));arrow.rotation.x=Math.PI/2;arrow.position.y=.03;this.playerMarker.add(arrow);this.world.add(this.playerMarker);
         this.limbs = this.player.children.filter(c => c.name === 'limb') as T.Group[];
         for (let i = 0; i < this.map.residents.length; i++) {
-            const person = createCitizen(i,color=>this.mat(color));
+            const person = createCitizen(i,()=>this.wardrobe);
             person.scale.multiplyScalar(.94);
             this.world.add(person);
             this.npcs.push(person);
         }
-        const tex = new T.TextureLoader().load('/assets/monstrocity/mossback.png');
-        tex.colorSpace = T.SRGBColorSpace;
-        this.textures.push(tex);
-        this.monster = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-        this.monster.scale.set(2.6, 2.6, 1);
-        this.monster.visible = false;
-        this.world.add(this.monster);
+
     }
     private mat(color: number) { const key = String(color); let m = this.materials.get(key); if (!m) {
         m = new T.MeshStandardMaterial({ color, roughness: .9 });
@@ -232,7 +266,7 @@ export class MonstrocityScene {
         }
         this.box(w + .4, .2, d + .4, x, h - .12, z, 0xd0c1a0, b.interior ? roomRoof : undefined);
         const roofGroup = b.interior ? roomRoof : undefined;
-        const roofMat = this.mat(0x805a45).clone();
+        const roofMat = this.tiles.clone();
         roofMat.transparent = !!b.interior;
         const roof = this.box(w + .65, .22, d / 2 + .5, x, h + .6, z - d / 4, roofMat, roofGroup);
         roof.rotation.x = -.24;
@@ -254,8 +288,16 @@ export class MonstrocityScene {
                 const light = this.mat(0xe8be72);
                 light.emissive.setHex(0xc77f31);
                 light.emissiveIntensity = .5;
-                const pane = this.box(.85, 1.25, .06, wx, wy, z + d / 2 + .03, light, b.interior ? roomWalls : undefined);
-                this.lights.push(pane);
+                this.box(.85, 1.25, .06, wx, wy, z + d / 2 + .03, light, b.interior ? roomWalls : undefined);
+
+                if(level===0 && k%2===0 && !b.interior){
+                    this.box(1.1,.22,.32,wx,wy-.57,z+d/2+.25,0x914e34);
+                    for(let j=0;j<5;j++){
+                        const px=wx+(j-2)*.19;
+                        this.sphere(px,wy-.42,z+d/2+.29,.17,.15,.15,j%2?0x41552d:0x69823e);
+                        this.sphere(px,wy-.31+.045*Math.cos(j*2),z+d/2+.37,.083,.075,.085,j%2?0xffb553:0xc73946);
+                    }
+                }
                 this.box(1.12, .12, .24, wx, wy - .7, z + d / 2 + .1, 0xd5c6a7, b.interior ? roomWalls : undefined);
                 for (const side of [-1, 1]) {
                     this.box(.32, 1.35, .13, wx + side * .63, wy, z + d / 2 + .13, 0x526455, b.interior ? roomWalls : undefined);
@@ -295,27 +337,93 @@ export class MonstrocityScene {
         }
         for(const mesh of this.staticMeshes.slice(firstMesh))mesh.userData['cameraBuilding']=b.id;
     }
-    private fountain() { this.cylinder(1.45, .45, 0, .2, 0, 0x8b8a79); this.cylinder(1.25, .1, 0, .47, 0, 0x547f7e); this.cylinder(.35, 1.3, 0, 1, 0, 0xb2aa8d); this.cylinder(.8, .17, 0, 1.55, 0, 0xc0b597); }
+    private fountain() {
+        const stone=0xad9874;
+        for(const [radius,h,y,color] of [[1.64,.14,.04,0x786f63],[1.49,.36,.25,stone],
+            [1.32,.09,.452,0x36828b],[.42,.18,.54,stone],[.23,.93,1,stone],
+            [.59,.11,1.41,stone],[.78,.11,1.51,stone],[.69,.05,1.58,0x5badb6]]){
+            this.mesh(new T.CylinderGeometry(radius,radius,h,32),this.mat(color)).position.y=y;
+        }
+        for(let i=0;i<16;i++){
+            const a=i*Math.PI/8;
+            this.box(.56,.1,.195,Math.sin(a)*1.44,.486,Math.cos(a)*1.44,i%2?stone:0xceba95).rotation.y=a;
+        }
+        this.world.add(this.spray);
+    }
+    private reveal(x:number,z:number,attention:number){
+        this.warning.position.set(x,0,z);
+        const t=T.MathUtils.clamp((this.arrival-.16)/.94,0,1);
+        this.warningRing.scale.setScalar(.5+.5*Math.min(1,t*4)+.07*Math.sin(this.arrival*7));
+        this.warningRing.material.opacity=.54+.32*attention+.12*Math.cos(this.arrival*7);
+        this.leaves.visible=t>0 && t<1;
+        if(!this.leaves.visible)return;
+        for(let i=0;i<this.leaves.count;i++){
+            const angle=i*2.4+t*.7;
+            const r=.47+t*(.85+.16*(i%7));
+            this.petal.position.set(Math.cos(angle)*r,.11+t*(1-t)*(3+i%6),Math.sin(angle)*r);
+            this.petal.scale.set(.13,.057,.023).multiplyScalar(1-t*t);
+            this.petal.rotation.set(angle,angle+t*9,t*13);
+            this.petal.updateMatrix();
+            this.leaves.setMatrixAt(i,this.petal.matrix);
+        }
+        this.leaves.instanceMatrix.needsUpdate=true;
+    }
+    private cascade(){
+        for(let i=0;i<this.spray.count;i++){
+            const angle=i%8*Math.PI/4, t=(Math.floor(i/8)/8+this.clock*1.54)%1;
+            const r=.39+.79*t;
+            this.droplet.position.set(r*Math.sin(angle),1.59+1.63*t-2.7*t*t,r*Math.cos(angle));
+            this.droplet.scale.set(.024,.04+.119*t,.024);
+            this.droplet.updateMatrix();
+            this.spray.setMatrixAt(i,this.droplet.matrix);
+        }
+        this.spray.instanceMatrix.needsUpdate=true;
+    }
     private tree(x: number, z: number) {
         this.cylinder(.17, 2.7, x, 1.3, z, 0x66543f);
+        for(const side of [-1,1]){
+            const limb=this.cylinder(.092,1.5,x+side*.39,2.07,z,0x55432f);
+            limb.rotation.z=-side*.65;
+        }
         for (let i = 0; i < 23; i++) {
             const angle = i * 2.399;
             const spread = .6 + Math.sin(i * 7) * .35;
-            this.sphere(x + Math.sin(angle) * spread, 2.6 + (i % 5) * .17, z + Math.cos(angle) * spread, .55, .42, .55, [0x667a45, 0x7d884d, 0x526c3f][i % 3]);
+            this.sphere(x + Math.sin(angle) * spread, 2.56 + (i % 5) * .255, z + Math.cos(angle) * spread, .55, .42, .55, [0x45622b, 0x788e35, 0x305137][i % 3]);
         }
         for (let i = 0; i < 45; i++) {
             const angle = i * 2.399, spread = .5 + (i % 4) * .25;
             const leaf = this.mesh(new T.SphereGeometry(1, 5, 3), this.mat([0x73894c, 0x899955, 0x587340][i % 3]));
-            leaf.position.set(x + Math.sin(angle) * spread, 2.7 + (i % 6) * .15, z + Math.cos(angle) * spread);
-            leaf.scale.set(.19, .035, .34);
+            leaf.position.set(x + Math.sin(angle) * spread, 2.63 + (i % 6) * .236, z + Math.cos(angle) * spread);
+            leaf.scale.set(.245, .045, .369);
             leaf.rotation.set(Math.sin(i) * .8, angle, Math.cos(i) * .6);
         }
-        this.box(1.8, .2, 1.8, x, .1, z, 0x99937c);
+        this.cylinder(.88,.22,x,.11,z,0x887760);
+        for(let i=0;i<11;i++){
+            const a=i/11*Math.PI*2;
+            this.sphere(x+.52*Math.cos(a),.258,z+.52*Math.sin(a),.246,.159,.223,i%2?0x586e33:0x819341);
+        }
     }
     private bench(x: number, z: number) { for (let i = 0; i < 4; i++)
         this.box(2.1, .1, .18, x, .6, z + i * .2, 0x897250); this.box(2.1, .6, .1, x, .95, z + .65, 0x786246); for (const dx of [-.8, .8])
         this.box(.12, .6, .7, x + dx, .3, z + .3, 0x454f46); }
-    private lamp(x: number, z: number) { this.cylinder(.06, 3.6, x, 1.8, z, 0x48554f); this.box(.5, .7, .5, x, 3.6, z, 0x554d3c); const mat = new T.MeshStandardMaterial({ color: 0xffd391, emissive: 0xffb750, emissiveIntensity: 1.5 }); this.box(.34, .5, .52, x, 3.62, z, mat); this.box(.6, .09, .6, x, 4, z, 0x475047); }
+    private pool(x:number,z:number,r:number){
+        const pool=new T.Mesh(new T.PlaneGeometry(2*r,2*r),this.pools);
+        pool.rotation.x=-Math.PI/2;
+        pool.position.set(x,.018,z);
+        this.lanterns.add(pool);
+    }
+    private lamp(x:number,z:number) {
+        const iron=0x303d38, glass=this.mat(0xffda84);
+        glass.emissive.setHex(0xff9e33);glass.emissiveIntensity=1.7;
+        this.cylinder(.062,3.6,x,1.8,z,iron);
+        this.cylinder(.15,.49,x,.245,z,iron);
+        this.cylinder(.35,.1,x,3.33,z,iron);
+        this.box(.44,.55,.44,x,3.63,z,glass);
+        for(const a of [-.22,.22])for(const b of [-.22,.22])this.box(.047,.58,.047,x+a,3.63,z+b,iron);
+        this.box(.68,.09,.68,x,3.94,z,iron);
+        this.mesh(new T.ConeGeometry(.43,.29,4),this.mat(iron)).position.set(x,4.11,z);
+        this.pool(x,z,3.6);
+    }
     private crate(x: number, z: number, id:string) { this.box(.8, .7, .65, x, .35, z, 0x826b49); for (const dx of [-.32, .32])
         this.box(.08, .76, .72, x + dx, .38, z, 0xb19467); for (let i = 0; i < 3; i++)
         this.box(.78, .035, .04, x, .12 + i * .22, z + .34, 0x4c4736);
@@ -332,7 +440,7 @@ export class MonstrocityScene {
             this.box(.04, .75, .85, x + side * 1.12, 1.8, z - 1.7 + i * 1.05, 0x344f58); for (const dz of [-1.7, 1.7])
         for (const dx of [-1, 1])
             this.sphere(x + dx, .42, z + dz, .28, .43, .43, 0x3d423e); this.box(1.8, .75, .06, x, 1.8, z + 2.63, 0x48646c); }
-    private human(female: boolean) { return createExplorer(female, color => this.mat(color)); }
+    private human(female: boolean) { return createExplorer(female, () => this.wardrobe); }
     private batch() {
         const groups = new Map<T.Material, T.BufferGeometry[]>();
         const buildingMaterials=new Map<string,T.Material>();
@@ -362,7 +470,7 @@ export class MonstrocityScene {
         }
         this.staticMeshes = [];
     }
-    resize(w: number, h: number) { this.renderer.setSize(w, h, false); const half = 11; this.camera.left = -half * w / h; this.camera.right = half * w / h; this.camera.top = half; this.camera.bottom = -half; this.camera.updateProjectionMatrix(); this.followCamera.aspect = w / Math.max(1,h); this.followCamera.updateProjectionMatrix(); this.fightCamera.aspect = w / h; this.fightCamera.updateProjectionMatrix(); }
+    resize(w: number, h: number) { this.renderer.setSize(w, h, false); const half = 11; this.camera.left = -half * w / h; this.camera.right = half * w / h; this.camera.top = half; this.camera.bottom = -half; this.camera.updateProjectionMatrix(); this.followCamera.aspect = w / Math.max(1,h); this.followCamera.updateProjectionMatrix();  }
     setCameraMode(mode: 'overhead' | 'follow') {
         this.cameraMode=mode;this.followReady=false;
         this.followYaw=this.followYawGoal=this.player.rotation.y;this.followViewYaw=undefined;
@@ -377,11 +485,16 @@ export class MonstrocityScene {
         if(this.cameraMode==='follow'){this.followYawGoal-=x*.006;this.followHeight=T.MathUtils.clamp(this.followHeight+y*.015,2.5,5.5);return;}
  this.panGoal.set(T.MathUtils.clamp(this.panGoal.x - x * .025, -5, 5), T.MathUtils.clamp(this.panGoal.y - y * .025, -5, 5)); this.panReleased = Infinity; }
     releasePan() { this.panReleased = this.clock; }
-    render(s: Snapshot | null, dt: number, paused: boolean, moveSpeed = 3.2) {
+    render(s: Snapshot | null, dt: number, paused: boolean, moveSpeed = 3.2, noticeArt:MonsterArt = 'mossback') {
         if (this.disposed)
             return;
         this.clock += dt;
         const r = s?.run;
+        // Combat has its own backdrop and portrait renderer. Skip the hidden city pass.
+        if (r?.combat) return;
+        this.warning.visible=!!r?.notice;
+        if(this.monster)this.monster.root.visible=!!r?.notice;
+        if(!paused)this.cascade();
         if (r) {
             if(this.lootRun!==r.id){this.lootRun=r.id;this.searched.clear();}
             for(const resource of r.nearby)if(resource.state==='searched')this.searched.add(resource.id);
@@ -423,7 +536,7 @@ export class MonstrocityScene {
                 this.walked+=delta.length()*5;
             }
             this.player.position.y=Math.abs(Math.sin(this.walked))*.045*this.strideWeight;
-            this.limbs.forEach((limb,i)=>{const stride=Math.sin(this.walked+(i===0||i===3?0:Math.PI));limb.rotation.x=stride*.55*this.strideWeight;const knee=limb.getObjectByName('knee');if(knee)knee.rotation.x=Math.max(0,-stride)*.65*this.strideWeight;});
+            posePerson(this.player,this.walked,this.strideWeight,this.clock);
             const searching=r.search && r.nearby.find(p=>p.id===r.search!.targetId);
             this.player.rotation.x=T.MathUtils.lerp(this.player.rotation.x,searching ? .12:0,1-Math.exp(-dt*9));
             if(searching){
@@ -445,9 +558,32 @@ export class MonstrocityScene {
             this.sun.intensity = T.MathUtils.lerp(this.sun.intensity, night ? .35 : evening ? 1.6 : 3, dt * 2);
             this.ambient.intensity = T.MathUtils.lerp(this.ambient.intensity, night ? 1 : 2, dt * 2);
             (this.world.fog as T.FogExp2).density = T.MathUtils.lerp((this.world.fog as T.FogExp2).density, r.fogRemainingActiveMs > 0 ? .055 : .013, dt);
-            this.monster.visible = !!r.notice;
-            if (r.notice)
-                this.monster.position.set(r.notice.position.x, 1.3, r.notice.position.z);
+            this.sky.lerp(night?this.dusk:evening?this.sunset:this.daylight,1-Math.exp(-2*dt));
+            this.renderer.setClearColor(this.sky);
+            (this.world.fog as T.FogExp2).color.copy(this.sky);
+            this.sun.color.setHex(night?0x96baff:evening?0xffad65:0xffe2ac);
+            this.pools.opacity=night?.72:evening?.41:.085;
+            this.mat(0xe8be72).emissiveIntensity=night?2.1:evening?1.2:.35;
+
+            if(r.notice){
+                if(this.monster?.art!==noticeArt){
+                    this.monster?.destroy();
+                    this.monster=new Guardian(noticeArt);
+                    this.world.add(this.monster.root);
+                }
+                if(this.encounter!==r.notice.encounterId){
+                    this.encounter=r.notice.encounterId;
+                    this.arrival=0;
+                }
+                if(!paused)this.arrival+=dt;
+                const {x,z}=r.notice.position;
+                const root=this.monster.root;
+                this.reveal(x,z,r.notice.attention);
+                root.position.set(x,0,z);
+                root.rotation.y=Math.atan2(r.position.x-x,r.position.z-z);
+                root.scale.setScalar(.77);
+                this.monster.pose(this.arrival,Math.min(4,this.arrival*4));
+            }
             this.player.visible = !r.combat;
         }
         if(this.map.extent>17){const x=Math.round(this.player.position.x/4)*4,z=Math.round(this.player.position.z/4)*4;this.sun.position.set(x-12,25,z+10);this.sun.target.position.set(x,0,z);}
@@ -464,11 +600,12 @@ export class MonstrocityScene {
             const before=npc.position.clone();if(!paused)npc.position.lerp(goal,1-Math.exp(-dt*14));
             const delta=npc.position.clone().sub(before),running=delta.length()>.004 && !paused;
             if(running)npc.rotation.y=Math.atan2(delta.x,delta.z);
-            npc.rotation.x=running?.08:0;
-            npc.position.y=running?Math.abs(Math.sin(pose.stride))*.065:0;
-            for(const [j,limb] of npc.children.filter(c=>c.name==='limb').entries()){
-                const stride=Math.sin(pose.stride+(j===0||j===3?0:Math.PI));limb.rotation.x=running?stride*.85:0;
-                const knee=limb.getObjectByName('knee');if(knee)knee.rotation.x=running?Math.max(0,-stride)*.95:0;
+            if(!paused){
+                const weight=T.MathUtils.lerp(npc.userData['pace']??0,running?1:0,1-Math.exp(-dt*12));
+                npc.userData['pace']=weight;
+                npc.rotation.x=weight*.075;
+                npc.position.y=Math.abs(Math.sin(pose.stride))*.045*weight;
+                posePerson(npc,pose.stride,weight,this.npcTime+i*1.37);
             }
         });
         if (this.clock - this.panReleased > .65)
@@ -479,13 +616,7 @@ export class MonstrocityScene {
         this.camera.position.set(this.look.x + panX + 15, 24, this.look.z + panZ + 19);
         this.camera.lookAt(this.look.x + panX, 0, this.look.z + panZ);
         for(const mesh of this.cameraObstacles){const mat=mesh.material as T.Material;mat.opacity=1;mat.depthWrite=true;}
-        if (r?.combat) {
-            // Stage the encounter in a clear lane, keeping props out of the aiming silhouette.
-            this.fightCamera.position.set(-5, 1.6, -6);
-            this.fightCamera.lookAt(-5, 1.4, -16);
-            this.renderer.render(this.world, this.fightCamera);
-        }
-        else if(this.cameraMode==='follow') {
+        if(this.cameraMode==='follow') {
             this.followYaw+=Math.atan2(Math.sin(this.followYawGoal-this.followYaw),Math.cos(this.followYawGoal-this.followYaw))*(1-Math.exp(-dt*9));
             const forward=new T.Vector3(Math.sin(this.followYaw),0,Math.cos(this.followYaw));
             const anchor=this.player.position.clone();anchor.y=1.2;
@@ -526,7 +657,7 @@ export class MonstrocityScene {
     }
     setCharacter(female: boolean) { const old = this.player; this.player = this.human(female); this.player.position.copy(old.position); this.world.remove(old); old.traverse(o => { if (o instanceof T.Mesh)
         o.geometry.dispose(); }); this.world.add(this.player); this.limbs = this.player.children.filter(c => c.name === 'limb') as T.Group[]; this.first = true; }
-    destroy() { this.disposed = true; const mats = new Set<T.Material>(); this.world.traverse(o => { if (o instanceof T.Mesh || o instanceof T.LineSegments) {
+    destroy() { this.disposed = true; this.monster?.destroy(); this.tiles.dispose(); this.spray.dispose(); this.leaves.dispose(); const mats = new Set<T.Material>(); this.world.traverse(o => { if (o instanceof T.Mesh || o instanceof T.LineSegments) {
         o.geometry.dispose();
         for (const m of (Array.isArray(o.material) ? o.material : [o.material]))
             mats.add(m);

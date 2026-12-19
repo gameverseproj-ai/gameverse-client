@@ -1,5 +1,6 @@
 <section class="monstro" [class.in-combat]="!!combat">
  <canvas #canvas class="city" [attr.aria-label]="'Monstrocity courtyard' | t"></canvas>
+ @if (combat) {<div class="lane" [class.night]="run?.phase === 'night'" aria-hidden="true"></div>}
  <div class="vignette"></div>
  @if (foundLoot().length && started()) {
   @for (rewards of [foundLoot()]; track rewards) {
@@ -37,14 +38,21 @@
     @if (action; as target) {<button class="interact" [disabled]="busy() || !!run?.search" (click)="interact()">{{ (run?.search ? 'Searching…' : target.kind === 'resident' ? 'Talk' : 'Search') | t }} <span>↗</span>@if (run?.search; as search) {<progress [max]="(config()?.searchActiveSeconds ?? 2) * 1000" [value]="(config()?.searchActiveSeconds ?? 2) * 1000 - search.remainingActiveMs"></progress>}</button>}
     @if (run?.notice; as notice) {<div class="notice" role="status"><strong>{{ (notice.optional ? 'A monster noticed you' : 'An encounter is approaching') | t }}</strong><p>{{ (notice.optional ? 'Move away or hide behind a building.' : 'Get your stones ready.') | t }}</p><progress max="1" [value]="notice.attention"></progress></div>}
    } @else {
-    <div class="arena" [class.reload-locked]="!canAim" #arena (pointerdown)="aimDown($event)" (pointermove)="aimMove($event)" (pointerup)="aimUp($event)" (pointercancel)="aimUp($event)" (lostpointercapture)="aimUp($event)">
-     <div class="monster" [class.hit]="hit()" [class.locked]="targetLocked" [class.won]="combat?.phase === 'won'" [style.left.%]="(combat?.target?.x ?? .5) * 100" [style.top.%]="(combat?.target?.y ?? .2) * 100" [style.width.px]="monsterSize">@for (art of [monsterArt]; track art) {<app-monstrocity-monster [artId]="art" [paused]="paused" [hit]="hit()" [stopped]="combat?.phase !== 'approaching'" role="img" [attr.aria-label]="monsterName | t" />}<span class="monster-hits">{{ 'Hits remaining: {0}' | t:[combat?.hitsRemaining] }}</span></div>
+    <div class="arena" [class.reload-locked]="!canAim" [class.frozen]="paused" #arena (pointerdown)="aimDown($event)" (pointermove)="aimMove($event)" (pointerup)="aimUp($event)" (pointercancel)="aimUp($event)" (lostpointercapture)="aimUp($event)">
+     <div class="monster" [class.hit]="hit()" [class.locked]="targetLocked" [class.won]="combat?.phase === 'won'" [style.left.%]="(combat?.target?.x ?? .5) * 100" [style.top.%]="(combat?.target?.y ?? .2) * 100" [style.width.px]="monsterSize">@for (art of [monsterArt]; track art) {<app-monstrocity-monster [artId]="art" [paused]="paused" [hit]="hit()" [stopped]="combat?.phase !== 'approaching'" role="img" [attr.aria-label]="monsterName | t" />}</div>
      @if (aiming(); as aim) {<svg class="trajectory" viewBox="0 0 100 100" preserveAspectRatio="none"><path [attr.d]="'M ' + launchOrigin().x*100 + ' ' + launchOrigin().y*100 + ' Q ' + (launchOrigin().x+aim.x)*50 + ' ' + (aim.y > .22 ? aim.y*100-22 : 0) + ' ' + aim.x*100 + ' ' + aim.y*100"/></svg><span class="reticle" [style.left.%]="aim.x*100" [style.top.%]="aim.y*100"></span>}
-     @if (flight(); as shot) {<span class="stone" [style.left.%]="shot.x*100" [style.top.%]="shot.y*100" [style.transform]="'translate(-50%,-50%) scale(' + shot.scale + ')'"></span>}
+     @if (flight(); as shot) {<span class="stone" [style.left.%]="shot.x*100" [style.top.%]="shot.y*100" [style.transform]="'translate(-50%,-50%) scale(' + shot.scale + ') rotate(' + shot.spin + 'deg)'"></span>}
      @if (reloading) {<div class="stone-retrieval" [style.animation-duration]="retrievalSeconds + 's'" aria-hidden="true"></div>}
      <div class="throwing-hand" [style.--flight-time]="(config()?.stoneFlightSeconds ?? .45) + 's'" [class.fetching]="reloading" [class.throwing]="!!projectile()" [class.aiming]="!!aiming() || throwQueued()" aria-hidden="true"></div>
     </div>
-    <div class="approach-meter"><span>{{ 'The monster is approaching' | t }}</span><progress max="1" [value]="approach" [attr.aria-label]="'Distance to the monster' | t"></progress></div><div class="combat-help">{{ (combat?.phase === 'won' ? 'The way is clear.' : reloading ? 'Preparing another stone…' : projectile() ? 'Stone in flight' : throwQueued() ? 'Throw queued…' : (run?.survivedDays ?? 0) < 30 ? 'Tap the monster to throw.' : 'Hold to aim. Release to throw.') | t }}<small>{{ (throwQueued() ? 'Throw queued…' : reloading ? '' : projectile() ? 'Stone in flight' : 'Stone ready') | t }}</small>@if (reloading) {<progress class="reload-progress" max="1" [value]="reloadProgress" [attr.aria-label]="'Taking a stone from the pouch…' | t"></progress>}</div>
+    <div class="approach-meter">
+     <div class="monster-hits" [class.hurt]="hit()" role="status" aria-atomic="true">
+      <strong>{{ monsterName | t }}</strong>
+      <i aria-hidden="true" [style.--life]="monsterLives / monsterMaxLives"></i>
+      <b aria-hidden="true">♥</b>
+      <span role="img" [attr.aria-label]="'Hits remaining: {0}' | t:[monsterLives]">{{ monsterLives }} / {{ monsterMaxLives }}</span>
+     </div>
+     <span dir="auto">{{ 'The monster is approaching' | t }}</span><progress max="1" [value]="approach" [attr.aria-label]="'Distance to the monster' | t"></progress></div><div class="combat-help">{{ (combat?.phase === 'won' ? 'The way is clear.' : reloading ? 'Preparing another stone…' : projectile() ? 'Stone in flight' : throwQueued() ? 'Throw queued…' : (run?.survivedDays ?? 0) < 30 ? 'Tap the monster to throw.' : 'Hold to aim. Release to throw.') | t }}@if (canAim && combat?.phase === 'approaching') {<small>{{ 'Stone ready' | t }}</small>}@if (reloading) {<progress class="reload-progress" max="1" [value]="reloadProgress" [attr.aria-label]="'Taking a stone from the pouch…' | t"></progress>}</div>
     @if (combat?.phase === 'sword-window') {<div class="sword-window"><b>{{ 'Last chance' | t }} · {{ ((combat?.swordWindowRemainingMs ?? 0) / 1000).toFixed(1) }}</b><button (click)="sword()" [disabled]="busy() || swordCount === 0">⚔ {{ 'Double tap to use sword' | t }} · {{ swordCount }}</button></div>}
    }
    @if (run?.recoveryRemainingActiveMs !== null && recovery > 0) {<div class="recovery" role="status">{{ 'Restore your energy: {0}s' | t:[recovery] }}</div>}

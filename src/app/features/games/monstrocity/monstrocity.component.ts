@@ -1,7 +1,7 @@
 import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { ClientMonstrocityApi } from './monstrocity-client.api';
 import { syncDelay, shouldSampleInput } from './monstrocity-sync-policy';
-import { assistedAim } from './monstrocity-aim';
+import { assistedAim, stoneFlight } from './monstrocity-aim';
 import { searchLoot, LootReward } from './monstrocity-loot';
 import { MonstrocityAvatarComponent } from './monstrocity-avatar.component';
 import { UserPrefsService } from '../../../core/services/user-prefs.service';
@@ -20,7 +20,7 @@ import { MusicService } from '../../../core/audio/music.service';
 import { MonstrocityMusic } from './monstrocity-music';
 import { mapFor } from './monstrocity.map';
 const memory = { getItem: (_: string) => null, setItem: (_: string, __: string) => { } };
-@Component({ selector: 'app-monstrocity', standalone: true, imports: [RouterLink, TranslatePipe, MonstrocityMonsterComponent, MonstrocityAvatarComponent], providers: [{ provide: MONSTROCITY_API, useFactory: () => inject(MONSTROCITY_PREVIEW) ? new LocalMonstrocityApi(typeof localStorage === 'undefined' ? memory : localStorage) : new ClientMonstrocityApi(inject(HttpMonstrocityApi)) }], templateUrl: './monstrocity.component.html', styleUrls: ['./monstrocity-map.scss', './monstrocity-camera.scss', './monstrocity.component.scss', './monstrocity-combat.scss', './monstrocity-loot.scss'] })
+@Component({ selector: 'app-monstrocity', standalone: true, imports: [RouterLink, TranslatePipe, MonstrocityMonsterComponent, MonstrocityAvatarComponent], providers: [{ provide: MONSTROCITY_API, useFactory: () => inject(MONSTROCITY_PREVIEW) ? new LocalMonstrocityApi(typeof localStorage === 'undefined' ? memory : localStorage) : new ClientMonstrocityApi(inject(HttpMonstrocityApi)) }], templateUrl: './monstrocity.component.html', styleUrls: ['./monstrocity-map.scss', './monstrocity-camera.scss', './monstrocity.component.scss', './monstrocity-combat.scss', './monstrocity-loot.scss', './monstrocity-health.scss'] })
 export class MonstrocityComponent {
     readonly api = inject(MONSTROCITY_API);
     private readonly rewardFeedback = inject(RewardFeedbackService);
@@ -56,7 +56,7 @@ export class MonstrocityComponent {
     readonly throwQueued = signal(false);
     readonly retrievingStone = signal(false);
     private retrievalTimer = 0;
-    readonly flight = signal<{x:number;y:number;scale:number}|null>(null);
+    readonly flight = signal<ReturnType<typeof stoneFlight>|null>(null);
     private aimLocked = false;
     private pendingThrow: {x:number;y:number;encounterId:string;assisted:boolean}|null = null;
     private flightStarted = 0;
@@ -119,8 +119,18 @@ export class MonstrocityComponent {
     get visualCombatMs() { return (this.combat?.elapsedActiveMs ?? 0) + (this.paused ? 0 : Math.min(750,Math.max(0,this.combatVisualClock()-this.combatReceivedAt))); }
     get approach() { const m = this.config()?.monsters.find(m => m.id === this.combat?.monsterId); return Math.min(1, this.visualCombatMs / ((m?.approachSeconds ?? 24) * 1000)); }
     get targetLocked() { return this.aimLocked && !!this.aiming(); }
-    get monsterArt() { return this.config()?.monsters.find(m => m.id === this.combat?.monsterId)?.artId ?? 'mossback'; }
+    get monsterArt() {
+        const id=this.combat?.monsterId ?? this.run?.notice?.monsterId;
+        return this.config()?.monsters.find(m => m.id === id)?.artId==='twigwalker' ? 'twigwalker' : 'mossback';
+    }
     get monsterName() { return this.monsterArt === 'twigwalker' ? 'Twigwalker' : 'Mossback'; }
+    get monsterLives() {
+        return this.combat?.phase === 'won' ? 0 : Math.max(0, this.combat?.hitsRemaining ?? 0);
+    }
+    get monsterMaxLives() {
+        const monster = this.config()?.monsters.find(m => m.id === this.combat?.monsterId);
+        return Math.max(1, this.monsterLives, monster?.hitsToDefeat ?? 0);
+    }
     get monsterSize() { if (!this.combat)
         return 100; const m = this.config()?.monsters.find(m => m.id === this.combat!.monsterId); return 180 / (1 - .47 * Math.min(1, this.visualCombatMs / ((m?.approachSeconds ?? 24) * 1000))); }
     get swordCount() { const i = this.state()?.profile.inventory.find(i => i.itemId === 'sword'); return (i?.collected ?? 0) + (i?.purchased ?? 0); }
@@ -172,7 +182,9 @@ export class MonstrocityComponent {
         const previous = this.state();
         if (!authoritative && previous?.run && s.run && previous.run.id === s.run.id && previous.run.revision > s.run.revision)
             return;
+        if (s.run?.notice && s.run.notice.encounterId!==previous?.run?.notice?.encounterId && this.sound()) this.music.effect('arrival');
         if (previous?.run?.combat && s.run?.combat && previous.run.combat.hitsRemaining > s.run.combat.hitsRemaining) {
+            if(this.sound())this.music.effect('hit');
             this.hit.set(true);
             clearTimeout(this.hitTimer);
             this.hitTimer = window.setTimeout(() => this.hit.set(false), 180);
@@ -277,13 +289,13 @@ export class MonstrocityComponent {
         this.combatVisualClock.set(time);
         if (!document.hidden) {
             const shot=this.projectile();
-            if(shot){const t=Math.min(1,(time-this.flightStarted)/((this.config()?.stoneFlightSeconds??.45)*1000)),u=1-t;this.flight.set({x:u*u*shot.originX+2*u*t*((shot.originX+shot.x)/2)+t*t*shot.x,y:u*u*shot.originY+2*u*t*Math.max(0,shot.y-.22)+t*t*shot.y,scale:1.4-t*.95});}
+            if(shot)this.flight.set(stoneFlight(shot,(time-this.flightStarted)/((this.config()?.stoneFlightSeconds??.45)*1000)));
             if(this.pendingThrow){if(this.paused||this.combat?.encounterId!==this.pendingThrow.encounterId){this.pendingThrow=null;this.throwQueued.set(false);}else void this.sendThrow();}
             this.music.setState(!!this.combat, this.run?.phase === 'night', this.paused);
             if (this.started()) {
                 const snapshot = this.state(), config = this.config();
                 const position = snapshot && config && !this.paused ? this.motion.position(snapshot, config) : snapshot?.run?.position;
-                this.scene?.render(snapshot?.run && position ? { ...snapshot, run: { ...snapshot.run, position } } : snapshot, dt, this.paused, config?.moveUnitsPerSecond);
+                this.scene?.render(snapshot?.run && position ? { ...snapshot, run: { ...snapshot.run, position } } : snapshot, dt, this.paused, config?.moveUnitsPerSecond,this.monsterArt);
             }
             if (this.started() && !this.error() && this.run?.status === 'active') {
                 const interval = (this.config()?.transport.inputTickMs ?? 50) / 1000;
@@ -379,7 +391,8 @@ export class MonstrocityComponent {
                 this.throwQueued.set(false);
                 if(this.disposed)return;
                 const origin=this.launchOrigin();this.projectile.set({x:aim.x,y:aim.y,originX:origin.x,originY:origin.y});this.flightStarted=performance.now();
-                this.flight.set({...origin,scale:1.4});
+                this.flight.set(stoneFlight(this.projectile()!,0));
+                if(this.sound())this.music.effect('throw');
                 clearTimeout(this.shotTimer);this.shotTimer=window.setTimeout(()=>{this.projectile.set(null);this.flight.set(null);this.beginRetrieval()},(this.config()?.stoneFlightSeconds??.45)*1000);
             });
         } catch(e) {

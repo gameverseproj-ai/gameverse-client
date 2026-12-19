@@ -2,155 +2,210 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** Authored expedition outfit. Rigid details are batched; limb/knee pivots stay articulated. */
-export function createExplorer(female: boolean, material: (color: number) => T.MeshStandardMaterial) {
-    const root = new T.Group();
-    const skin = 0xc99472, skinLight = 0xe0b18c, hair = female ? 0x513329 : 0x342a24;
-    const coat = female ? 0x6d8175 : 0x405963, seam = female ? 0x9da991 : 0x7c9296;
-    const leather = 0x4a3329, brass = 0xbba06a, pants = 0x38434a;
-    const mesh = (g:T.BufferGeometry,x:number,y:number,z:number,c:number,p:T.Group=root) => {
-        const m=new T.Mesh(g,material(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;p.add(m);return m;
+// The first twelve tiles hold portraits. The last row contains the pack,
+// jacket canvas, leather and neutral cloth shared by every costume.
+export function townMaterial(){
+    const map=new T.TextureLoader().load('/assets/monstrocity/heroes/town.jpg');
+    map.colorSpace=T.SRGBColorSpace;
+    map.anisotropy=4;
+    const material=new T.MeshStandardMaterial({map,vertexColors:true,roughness:.84});
+    material.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+            vec3 weave=texture2D(map,vMapUv).rgb;
+            diffuseColor.rgb*=vMapUv.x<0. ? vec3(1.) : weave;
+            totalEmissiveRadiance+=diffuseColor.rgb*.16;
+        `);
     };
-    const oval=(x:number,y:number,z:number,a:number,b:number,c:number,color:number,p=root)=>{const m=mesh(new T.SphereGeometry(1,20,14),x,y,z,color,p);m.scale.set(a,b,c);return m;};
-    const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:number,p=root,r=.025)=>mesh(new RoundedBoxGeometry(w,h,d,3,r),x,y,z,c,p);
-    const line=(points:number[][],radius:number,c:number,p=root)=>mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),12,radius,6,false),0,0,0,c,p);
-    // Tailored silhouettes: a continuous elliptical surface instead of a rectangular torso.
-    const form=(rings:number[][],depth:number,x:number,y:number,z:number,c:number,p=root)=>{
-        const m=mesh(new T.LatheGeometry(rings.map(([r,h])=>new T.Vector2(r,h)),24),x,y,z,c,p);m.scale.z=depth;return m;
-    };
-    form(female ? [[0,0],[.19,.015],[.215,.08],[.18,.25],[.195,.43],[.21,.52],[.15,.59],[.08,.63],[0,.63]]:[[0,0],[.22,.015],[.25,.08],[.205,.25],[.25,.43],[.28,.52],[.19,.59],[.09,.63],[0,.63]],.64,0,.78,0,coat);
-    oval(0,.79,0,.205,.14,.14,pants);
-    // Shirt, neck, turned collar and ochre scarf.
-    oval(0,1.44,0,female ? .066:.085,female ? .095:.12,female ? .063:.078,skin);
-    box(0,1.31,.13,.16,.19,.045,0xcbbd9e);
-    for(const s of [-1,1]){
-        const collar=box(s*.11,1.36,.13,.115,.18,.045,seam);collar.rotation.z=s*.5;
+    return material;
+}
+type Style={skin:number;hair:number;coat:number;trim:number;pants:number;width:number;hat:string;accessory:string};
+type Point=[number,number,number];
+type Factory=(color:number)=>T.MeshStandardMaterial;
+export function createExplorer(female:boolean,material:Factory){
+    return buildPerson(female?0:1,material,{
+        skin:0xd79c79,hair:female?0x5c3223:0x46291f,coat:0x758166,trim:0xdbc795,
+        pants:0x645951,width:female?.209:.238,hat:female?'braid':'crop',accessory:'pack'
+    });
+}
+
+export function buildPerson(id:number,material:Factory,style:Style){
+    const root=new T.Group(), cloth=material(0xffffff);
+    const {skin,hair,coat,trim,pants,width:w,hat,accessory}=style;
+    const leather=0x965a37, brass=0xe8b86c, hero=id<2;
+    const batches=new Map<T.Group,T.BufferGeometry[]>();
+    function joint(parent:T.Group,name:string,x:number,y:number,z=0){
+        const g=new T.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g;
     }
-    oval(0,1.4,.075,female?.13:.115,.045,.09,female?0xb99251:0x727e7b);
-    if(female){
-        const scarf=box(.095,1.23,.205,.105,.29,.045,0xc2a064);scarf.rotation.z=-.22;
-        line([[.07,1.33,.235],[.08,1.23,.236],[.11,1.13,.235]],.006,0xe0c18b);
+    // Project artwork onto shaped surfaces in local coordinates. Pack all rigid
+    // pieces sharing a joint into one indexed mesh, even across fabric changes.
+    function add(parent:T.Group,g:T.BufferGeometry,x:number,y:number,z:number,color:number,tile=-1,project?:(x:number,y:number,z:number)=>number[]){
+        const pos=g.getAttribute('position'),uv=g.getAttribute('uv'),colors=[];
+        const tint=new T.Color(color);
+        if(tile===15)tint.multiplyScalar(4.4);
+        if(tile===14)tint.multiplyScalar(1.88);
+        for(let i=0;i<pos.count;i++){
+            const [u,v]=project?project(pos.getX(i),pos.getY(i),pos.getZ(i)):[uv.getX(i),1-uv.getY(i)];
+            const safe=(n:number)=>T.MathUtils.clamp(n,.018,.982);
+            uv.setXY(i,tile<0?-1:(tile%4+safe(u))/4,1-(Math.floor(tile/4)+safe(v))/4);
+            colors.push(tint.r,tint.g,tint.b);
+        }
+        g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+        g.translate(x,y,z);
+        if(!g.index)g.setIndex(Array.from({length:pos.count},(_,i)=>i));
+        if(!batches.has(parent))batches.set(parent,[]);
+        batches.get(parent)!.push(g);
+    }
+    function oval(p:T.Group,x:number,y:number,z:number,a:number,b:number,c:number,color:number,tile=-1,angle=0){
+        add(p,new T.SphereGeometry(1,14,9).scale(a,b,c).rotateZ(angle),x,y,z,color,tile);
+    }
+    function box(p:T.Group,x:number,y:number,z:number,a:number,b:number,c:number,color:number,tile=-1){
+        add(p,new RoundedBoxGeometry(a,b,c,2,Math.min(a,b,c,.12)*.27),x,y,z,color,tile,
+            (x,y)=>[.5+x/a,.5-y/b]);
+    }
+    function rope(p:T.Group,points:Point[],radius:number,color:number,tile=-1){
+        const curve=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
+        add(p,new T.TubeGeometry(curve,10,radius,6,false),0,0,0,color,tile);
+    }
+    function shape(p:T.Group,rows:number[][],depth:number,color:number,tile=15){
+        const g=new T.LatheGeometry(rows.map(([r,y])=>new T.Vector2(r,y)),22);
+        add(p,g.scale(1,1,depth),0,0,0,color,tile);
+    }
+    const torso=joint(root,'torso',0,.91);
+    const fabric=hero?13:15, dye=hero?0xffffff:coat;
+    shape(torso,[[0,-.11],[w,-.1],[w*.89,.08],[w*.8,.15],[w,.36],[w,.45],[.09,.535],[0,.54]],.64,dye,fabric);
+    oval(root,0,.876,0,w*.92,.117,.139,pants,15);
+    oval(torso,0,.563,0,.077,.119,.075,skin);
+    // Collar and scarf wrap from the shoulders over the chest.
+    const bib=new T.SphereGeometry(1,24,14).scale(w*.94,.175,.103);
+    add(torso,bib,0,.405,.072,0xffffff,id,(x,y)=>[.5+.44*x/w,.855-y*.96]);
+    for(const s of [-1,1]){
+        rope(torso,[[s*.085,.49,.136],[s*.066,.32,.153],[s*.046,.083,.134]],.012,hero?0xa3895f:trim,15);
+        box(torso,s*w*.55,.129,.119,.105,.101,.029,dye,fabric);
+        box(torso,s*w*.55,.166,.141,.11,.035,.018,dye,fabric);
+        oval(torso,s*w*.55,.163,.155,.009,.009,.005,brass);
+    }
+    for(let i=0;i<3;i++)oval(torso,0,.111+i*.061,.139,.01,.01,.006,brass);
+    shape(torso,[[w*.98,.008],[w*.96,.064]],.7,leather,14);
+    box(torso,0,.035,.163,.073,.049,.018,brass);
+    box(torso,0,.035,.175,.049,.029,.01,leather,14);
+    if(hero){
+        // Rounded satchel with a continuous painted flap across both pockets.
+        const pack=new RoundedBoxGeometry(.36,.411,.184,4,.052);
+        add(torso,pack,0,.225,-.203,0xffffff,12,(x,y)=>[.5-x/.36,.5-y/.411]);
+        for(const s of [-1,1]){
+            rope(torso,[[s*.14,.29,-.208],[s*.16,.495,-.087],[s*.153,.49,.094],[s*.139,.34,.165],[s*.178,.08,.093]],.019,leather,14);
+            box(torso,s*.142,.322,.173,.049,.043,.021,brass);
+            box(torso,s*.142,.322,.186,.029,.024,.008,leather);
+            box(torso,s*.186,.187,-.198,.079,.19,.12,leather,14);
+            box(torso,s*.19,.255,-.202,.084,.055,.128,0xb1764b,14);
+        }
+        const roll=new T.CylinderGeometry(.066,.066,.443,24).rotateZ(Math.PI/2);
+        add(torso,roll,0,.449,-.178,0x8c9a7a,15);
+        for(const s of [-1,1])add(torso,new T.TorusGeometry(.066,.009,6,20).rotateY(Math.PI/2),s*.12,.449,-.178,leather,14);
+    }else if(accessory==='satchel'){
+        rope(torso,[[w,.443,-.02],[0,.257,.182],[-w,.016,.124]],.02,leather,14);
+        box(torso,-w,-.031,.059,.17,.19,.099,0xffffff,12);
+    }else if(accessory==='apron'){
+        box(torso,0,-.011,.175,w*1.53,.436,.032,trim,15);
+        box(torso,.032,-.048,.201,w*.94,.145,.019,coat,15);
+    }else if(accessory==='vest'){
+        for(const s of [-1,1])box(torso,s*w*.55,.181,.139,.132,.167,.052,trim,15);
+    }else if(accessory==='scarf'||hat==='hood'){
+        oval(torso,0,.421,-.119,w,.157,.094,coat,15);
+    }
+
+    const head=joint(torso,'head',0,.754,.018);
+    // Shape the jaw and cheekbones and raise the nose bridge within the same
+    // continuous mesh. Sample the portrait only on the forward hemisphere.
+    const face=new T.SphereGeometry(1,48,36),pos=face.getAttribute('position');
+    const eye=[110,108,111,101,95,99,88,90,96,105,102,100][id];
+    const cx=[160,156,158,155,158,157,160,154,161,159,160,155][id];
+    for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        const tip=Math.exp(-x*x*55-(y+.24)**2*22);
+        const bridge=Math.exp(-x*x*92-y*y*10);
+        pos.setXYZ(i,x*(1+Math.min(y,0)*.18)*.116,y*.16,
+            z*.114+Math.max(0,z)*(.029*tip+.014*bridge+.018*Math.max(0,-y)));
+    }
+    face.computeVertexNormals();
+    add(head,face,0,0,0,0xffffff,id,(x,y,z)=>[(cx+(z<0?x*240:x*482))/314,(eye+9-y*492)/314]);
+    for(const s of [-1,1])oval(head,s*.113,-.019,-.001,.017,.031,.021,skin);
+    oval(head,0,.037,-.052,.129,.156,.103,hair,15);
+    for(let j=-4;j<=4;j++){
+        const a=j*.026;
+        rope(head,[[a*.48,.149,.023],[a,.123,-.077],[a*.96,.04,-.119+Math.abs(a)*.37],[a*.79,-.057,-.089]],.025,hair,15);
+    }
+    if(hat==='cap'||hat==='beanie'||hat==='brim'){
+        const hue=id===3?0xc99248:coat;
+        oval(head,0,.119,-.009,.143,.088,.144,hue,15);
+        oval(head,0,.092,hat==='cap'?.109:0,hat==='brim'?.212:.145,hat==='beanie'?.033:.014,hat==='brim'?.201:.137,hue,15);
+        oval(head,0,.116,-.004,.144,.017,.145,hat==='brim'?leather:trim,15);
     }else{
-        box(0,1.30,.16,.14,.11,.03,0xadb6b1);
-        for(const side of [-1,1]){box(side*.14,1.16,.16,.135,.12,.03,coat);box(side*.14,1.22,.18,.14,.025,.02,seam);}
+        for(let j=0;j<6;j++){
+            const x=(j-2.5)*.035;
+            oval(head,x,.132-Math.abs(x)*.34,.025,.045,.062,.085,hair,15,-.5);
+        }
+        for(const s of [-1,1])oval(head,s*.109,.034,-.023,.029,hat==='bob'?.163:.081,.076,hair,15,s*.12);
+        if(hat==='bun')oval(head,0,.112,-.145,.075,.082,.074,hair,15);
+        if(hat==='braid'){
+            for(let j=0;j<10;j++){
+                const t=j/9;
+                oval(head,-.071-.101*t+.013*(j%2),-.007-j*.036,-.112-.052*Math.sin(t*3),.036-t*.014,.044,.034,hair,15,j%2?.52:-.52);
+            }
+            oval(head,-.154,-.299,-.134,.031,.014,.033,brass);
+        }
     }
-    // Placket, seams, pockets and a leather utility belt.
-    line([[0,.87,.145],[0,1.1,.15],[0,1.28,.16]],.009,0x283e38);
-    for(const y of [.94,1.05,1.16])oval(.025,y,.165,.012,.012,.008,brass);
     for(const s of [-1,1]){
-        const pocket=box(s*.148,.98,.148,.13,.15,.035,coat);pocket.rotation.z=s*.06;
-        box(s*.148,1.047,.171,.145,.045,.02,seam);
-        oval(s*.148,1.035,.187,.01,.01,.008,brass);
-        line([[s*.22,.87,.06],[s*.215,1.05,.09],[s*.24,1.23,.08]],.006,seam);
+        const arm=joint(root,'limb',s*(w+.018),1.324);
+        shape(arm,[[0,-.317],[.064,-.31],[.07,-.259],[.065,-.24],[.085,-.073],[.084,.01],[.065,.057],[0,.085]],1,dye,fabric);
+        const elbow=joint(arm,'elbow',0,-.279);
+        shape(elbow,[[0,-.251],[.041,-.24],[.055,-.133],[.061,-.098],[.061,.012],[0,.036]],1,skin,-1);
+        shape(elbow,[[.062,-.143],[.074,-.11],[.067,-.087],[.073,-.057],[.064,.01]],1,dye,fabric);
+        shape(elbow,[[.065,-.139],[.068,-.114]],1,trim,15);
+        oval(elbow,0,-.264,0,.035,.064,.048,skin);
+        for(let j=0;j<4;j++)oval(elbow,-s*.007,-.31,.029-j*.019,.018,.044-Math.abs(1.5-j)*.006,.011,skin);
+        oval(elbow,-s*.023,-.274,.04,.019,.04,.018,skin);
+        const leg=joint(root,'limb',s*.106,.904);
+        shape(leg,[[0,-.452],[.071,-.428],[.079,-.389],[.074,-.356],[.097,-.192],[.107,-.06],[.092,.039],[0,.078]],1.08,pants);
+        box(leg,s*.091,-.206,0,.034,.141,.111,pants,15);
+        box(leg,s*.098,-.16,0,.037,.046,.129,pants,15);
+        const knee=joint(leg,'knee',0,-.427);
+        shape(knee,[[.068,-.206],[.082,-.173],[.074,-.157],[.084,-.119],[.071,-.033],[.074,.01],[0,.059]],1,pants);
+        shape(knee,[[.073,-.402],[.07,-.318],[.081,-.244],[.079,-.196],[.087,-.195],[.084,-.165]],1,leather,14);
+        box(knee,0,-.393,.049,.159,.119,.269,leather,14);
+        box(knee,0,-.453,.052,.166,.043,.28,0x322722,14);
+        for(let j=0;j<4;j++)rope(knee,[[-.039,-.207-j*.035,.073],[0,-.222-j*.035,.081],[.039,-.208-j*.035,.073]],.004,trim);
     }
-    form([[.23,0],[.232,.055]],.68,0,.825,0,leather);
-    box(0,.854,.166,.075,.052,.018,brass,root,.008);
-    box(0,.854,.179,.043,.028,.012,leather,root,.005);
-    box(.245,.79,.035,.1,.16,.12,leather);
-    // Face: jaw, cheeks, nose, eyelids, irises, brows and a restrained smile.
-    const head=new T.Group();head.name='head';head.position.set(0,1.69,0);root.add(head);
-    if(female){
-        // A single tapered face avoids the bulbous cheeks and protruding doll eyes.
-        const face=new T.SphereGeometry(1,28,22);
-        const positions=face.attributes['position'];
-        for(let i=0;i<positions.count;i++){const y=positions.getY(i);const taper=y<-.15?1+(y+.15)*.24:1;positions.setX(i,positions.getX(i)*taper);}
-        face.computeVertexNormals();const faceMesh=mesh(face,0,0,0,skin,head);faceMesh.scale.set(.153,.19,.137);
-        for(const side of [-1,1]){
-            oval(side*.153,-.005,-.012,.023,.043,.023,skin,head);
-            // Soft almond-shaped eyes sit within the face rather than on top of it.
-            oval(side*.059,.018,.122,.033,.014,.008,0xe1d5bc,head);
-            oval(side*.059,.018,.130,.011,.012,.003,0x536b5b,head);
-            oval(side*.059,.018,.133,.0055,.009,.002,0x28322f,head);
-            line([[side*.09,.024,.127],[side*.060,.033,.133],[side*.027,.024,.128]],.0045,0x644c40,head);
-            line([[side*.09,.060,.115],[side*.060,.065,.126],[side*.032,.058,.122]],.006,0x4e382d,head);
-        }
-        oval(0,-.015,.128,.017,.040,.020,0xd2a184,head);
-        oval(0,-.043,.143,.021,.015,.018,skinLight,head);
-        line([[-.034,-.085,.118],[0,-.090,.132],[.034,-.083,.118]],.0045,0x925e51,head);
-        // Continuous swept hair, a defined part and a tapered tied ponytail.
-        const cap=mesh(new T.SphereGeometry(1,28,18,0,Math.PI*2,0,Math.PI*.51),0,.035,-.015,0x49352d,head);cap.scale.set(.162,.185,.150);
-        for(const side of [-1,1]){const lock=oval(side*.132,.020,-.015,.028,.115,.114,0x49352d,head);lock.rotation.z=side*.12;}
-        line([[-.12,.132,.069],[-.064,.190,.035],[.02,.201,.012],[.117,.127,.080]],.012,0x594135,head);
-        line([[.015,.198,.007],[.045,.177,.077],[.126,.102,.105]],.006,0x755440,head);
-        line([[0,.02,-.13],[.026,-.065,-.174],[.04,-.21,-.173],[.025,-.32,-.149]],.035,0x49352d,head);
-        oval(.025,-.285,-.155,.029,.058,.028,0x49352d,head);
-        oval(.022,-.052,-.164,.044,.013,.038,0xa59c78,head);
-        head.scale.setScalar(.94);
-    }else{
-        // Broader, flatter jaw and restrained features give the male explorer his own face.
-        const face=new T.SphereGeometry(1,28,22),positions=face.attributes['position'];
-        for(let i=0;i<positions.count;i++){
-            const y=positions.getY(i),x=positions.getX(i);
-            const jaw=y<-.15?1+(y+.15)*.10:1;
-            positions.setX(i,x*jaw);
-            if(y<-.78)positions.setY(i,-.78+(y+.78)*.65);
-        }
-        face.computeVertexNormals();const faceMesh=mesh(face,0,0,0,skin,head);faceMesh.scale.set(.162,.205,.145);
-        for(const side of [-1,1]){
-            oval(side*.160,-.004,-.009,.025,.046,.025,skin,head);
-            oval(side*.061,.026,.137,.034,.014,.007,0xdfd4bf,head);
-            oval(side*.061,.026,.145,.011,.012,.003,0x62746a,head);
-            oval(side*.061,.026,.148,.0055,.008,.002,0x273431,head);
-            line([[side*.096,.034,.132],[side*.063,.041,.143],[side*.028,.033,.137]],.005,0x655044,head);
-            line([[side*.098,.069,.120],[side*.065,.078,.131],[side*.030,.070,.128]],.008,0x3d3029,head);
-        }
-        oval(0,-.012,.140,.019,.048,.022,0xd3a182,head);
-        oval(0,-.050,.157,.025,.019,.020,skinLight,head);
-        line([[-.040,-.099,.128],[0,-.104,.140],[.040,-.098,.128]],.004,0x805a49,head);
-        // Cropped hair follows the skull, with an open forehead and a short side part.
-        const hairGeometry=new T.SphereGeometry(1,28,18,0,Math.PI*2,0,Math.PI*.61),hairPoints=hairGeometry.attributes['position'];
-        for(let i=0;i<hairPoints.count;i++)if(hairPoints.getZ(i)>.15 && hairPoints.getY(i)<.32)hairPoints.setY(i,.32);
-        hairGeometry.computeVertexNormals();const crop=mesh(hairGeometry,0,.025,-.018,0x352e29,head);crop.scale.set(.17,.198,.154);
-        line([[-.105,.15,.065],[-.045,.211,.034],[.03,.220,.003],[.12,.141,.073]],.008,0x514237,head);
-        line([[.047,.213,.015],[.077,.179,.064],[.12,.115,.098]],.005,0x6a5140,head);
+    for(const [pivot,parts] of batches){
+        const mesh=new T.Mesh(mergeGeometries(parts),cloth);
+        mesh.castShadow=mesh.receiveShadow=true;
+        pivot.add(mesh);
+        parts.forEach(part=>part.dispose());
     }
-    // Canvas backpack, flap, buckles, rolled blanket and shoulder webbing.
-    box(0,1.105,-.225,.38,.43,.2,0x877653,root,.055);
-    box(0,1.27,-.258,.4,.16,.21,0xa18c65,root,.045);
-    box(0,1.01,-.343,.25,.16,.055,0x706044);
-    for(const s of [-1,1]){
-        box(s*.105,1.11,-.363,.035,.26,.025,leather,root,.008);
-        box(s*.105,1.13,-.381,.055,.05,.012,brass,root,.006);
-        line([[s*.18,.9,-.19],[s*.23,1.2,-.1],[s*.21,1.37,.035],[s*.18,1.24,.178],[s*.19,1.04,.18]],.025,leather);
-        line([[s*.18,1.04,.204],[s*.18,1.24,.204]],.005,brass);
-    }
-    const roll=mesh(new T.CylinderGeometry(.09,.09,.44,20),0,.88,-.3,0x667c76);roll.rotation.z=Math.PI/2;
-    for(const s of [-1,1]){const tie=mesh(new T.TorusGeometry(.091,.012,6,20),s*.14,.88,-.3,leather);tie.rotation.y=Math.PI/2;}
-    // Retain the city's interleaved arm/leg ordering and named knee pivots.
-    for(const s of [-1,1]){
-        const arm=new T.Group();arm.name='limb';arm.position.set(s*(female ? .215:.265),1.31,0);root.add(arm);
-        if(female){
-            form([[0,-.36],[.036,-.36],[.054,-.345],[.060,-.25],[.064,-.12],[.065,-.03],[.058,.015],[.038,.055],[0,.07]],1,s*.012,0,.008,coat,arm);
-        }else{
-            form([[0,-.36],[.055,-.355],[.072,-.33],[.082,-.19],[.091,-.04],[.085,.02],[.055,.075],[0,.095]],1,s*.02,0,.01,coat,arm);
-        }
-        form([[.075,0],[.078,.045]],1,s*.04,-.36,.027,seam,arm);
-        oval(s*.04,-.405,.032,female ? .049:.059,.075,female ? .041:.047,skinLight,arm);
-        oval(s*-.005,-.4,.062,.025,.045,.026,skin,arm);
-        line([[s*.02,-.443,.071],[s*.05,-.447,.071]],.004,0x9e6c51,arm);
-        const leg=new T.Group();leg.name='limb';leg.position.set(s*.125,.79,0);root.add(leg);
-        if(female)form([[0,-.34],[.073,-.33],[.087,-.24],[.094,-.08],[.075,.025],[0,.035]],1,0,0,0,pants,leg);
-        else form([[0,-.34],[.081,-.33],[.097,-.23],[.103,-.06],[.08,.03],[0,.04]],1,0,0,0,pants,leg);
-        line([[s*.08,-.04,.025],[s*.085,-.25,.026]],.005,0x657071,leg);
-        const knee=new T.Group();knee.name='knee';knee.position.y=-.34;leg.add(knee);
-        if(female)form([[0,-.24],[.063,-.23],[.073,-.10],[.077,.015],[0,.025]],1,0,0,0,pants,knee);
-        else form([[0,-.25],[.071,-.24],[.080,-.10],[.085,.02],[0,.03]],1,0,0,0,pants,knee);
-        form([[.09,0],[.095,.06],[.08,.2],[.09,.235]],.93,0,-.32,.005,leather,knee);
-        box(0,-.335,.055,female ? .173:.197,.14,female ? .28:.31,leather,knee,.045);
-        box(0,-.395,.06,female ? .183:.207,.045,female ? .295:.325,0x292c29,knee,.015);
-        for(let i=0;i<3;i++)line([[-.047,-.23-i*.032,.093],[.047,-.245-i*.032,.095]],.006,0xa99672,knee);
-        line([[-.075,-.34,.183],[0,-.35,.2],[.075,-.34,.183]],.005,0x8a735a,knee);
-    }
-    // Merge rigid pieces per material at each pivot to keep this practical in the city.
-    batchRigidParts(root);
-    if(!female)root.scale.y=1.035;
+    root.userData['limbs']=root.children.filter(c=>c.name==='limb');
+    root.userData['torso']=torso;
+    root.userData['head']=head;
     return root;
 }
 
-/** Share geometry within a pose pivot; the skeleton remains articulated. */
-export function batchRigidParts(group:T.Group){
-        for(const child of [...group.children])if(child instanceof T.Group)batchRigidParts(child);
-        const buckets=new Map<T.Material,T.Mesh[]>();
-        for(const child of group.children)if(child instanceof T.Mesh){const m=child.material as T.Material;const list=buckets.get(m)??[];list.push(child);buckets.set(m,list);}
-        for(const [mat,parts] of buckets){if(parts.length<2)continue;const gs=parts.map(p=>{p.updateMatrix();const g=p.geometry.index?p.geometry.toNonIndexed():p.geometry.clone();return g.applyMatrix4(p.matrix);});const merged=mergeGeometries(gs);gs.forEach(g=>g.dispose());if(!merged)continue;parts.forEach(p=>{group.remove(p);p.geometry.dispose();});const m=new T.Mesh(merged,mat);m.castShadow=true;m.receiveShadow=true;group.add(m);}
+export function posePerson(root:T.Group,phase:number,weight:number,time:number){
+    const torso:T.Group=root.userData['torso'],head:T.Group=root.userData['head'];
+    const swing=Math.sin(phase)*weight;
+    torso.rotation.y=.13*swing;
+    torso.rotation.z=.028*Math.cos(phase)*weight;
+    torso.position.y=.91+.006*Math.sin(time*2.25);
+    head.rotation.y=-.09*swing+.105*Math.sin(time*1.3)*(1-weight);
+    head.rotation.x=.029*Math.sin(phase*2-.45)*weight+.021*Math.cos(time*1.8);
+    const limbs:T.Group[]=root.userData['limbs'];
+    limbs.forEach((limb,i)=>{
+        const side=i<2?-1:1,cycle=phase+(i<2?0:Math.PI);
+        if(i%2===0){
+            limb.rotation.set(-side*swing*.44+.08,0,side*(.109+.026*Math.sin(time*2)));
+            limb.children[0].rotation.x=-.225-weight*(.37+.19*Math.cos(cycle-.5));
+        }else{
+            const bend=.075+weight*(.14+.74*Math.max(0,-Math.cos(cycle)));
+            limb.rotation.x=side*swing*.54-bend*.48;
+            limb.children[0].rotation.x=bend;
+        }
+    });
 }

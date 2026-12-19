@@ -14,6 +14,9 @@ describe('Monstrocity battle score',()=>{
   try {
    await music.start(false);clearInterval(music.timer);music.battle=true;
    for(clock=0;clock<11;clock+=.1)music.schedule();
+   music.effect('arrival');
+   music.effect('throw');
+   music.effect('hit');
    const buffer=await offline.startRendering();let peak=0;
    for(let ch=0;ch<2;ch++)for(const sample of buffer.getChannelData(ch)){
     if(!Number.isFinite(sample))throw new Error('Non-finite audio sample');peak=Math.max(peak,Math.abs(sample));

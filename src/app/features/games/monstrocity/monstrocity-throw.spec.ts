@@ -9,12 +9,24 @@ describe('Monstrocity throw input',()=>{
  beforeEach(()=>{
   state={profile:{inventory:[]},run:{nearby:[],id:'run',revision:1,status:'active',combat:{encounterId:'fight',phase:'approaching',elapsedActiveMs:1000,nextThrowActiveMs:0,hitsRemaining:4}},session:{id:'session'}};
   c=Object.create(MonstrocityComponent.prototype);
-  Object.assign(c,{combatVisualClock:signal(0),combatReceivedAt:0,retrievalDuration:420,retrievalStarted:0,motion:new MonstrocityMotion(),state:signal(state),config:()=>({stoneCooldownSeconds:.9,stoneFlightSeconds:.45}),started:()=>true,modal:()=>null,error:signal(''),busy:signal(false),aiming:signal(null),projectile:signal(null),launchOrigin:signal({x:.72,y:.8}),flight:signal(null),throwQueued:signal(false),retrievingStone:signal(false),foundLoot:signal([]),aimPointer:null,pendingThrow:null,tail:Promise.resolve(),flush:async()=>{},hit:signal(false),disposed:false});
+  Object.assign(c,{sound:signal(false),combatVisualClock:signal(0),combatReceivedAt:0,retrievalDuration:420,retrievalStarted:0,motion:new MonstrocityMotion(),state:signal(state),config:()=>({stoneCooldownSeconds:.9,stoneFlightSeconds:.45}),started:()=>true,modal:()=>null,error:signal(''),busy:signal(false),aiming:signal(null),projectile:signal(null),launchOrigin:signal({x:.72,y:.8}),flight:signal(null),throwQueued:signal(false),retrievingStone:signal(false),foundLoot:signal([]),aimPointer:null,pendingThrow:null,tail:Promise.resolve(),flush:async()=>{},hit:signal(false),disposed:false});
   c.api={command:jasmine.createSpy('command').and.callFake(async()=>structuredClone(state))};
   target={querySelector:()=>null,setPointerCapture:()=>{},getBoundingClientRect:()=>({left:100,top:50,width:200,height:200})};
  });
  afterEach(()=>{clearTimeout(c.shotTimer);clearTimeout(c.hitTimer);clearTimeout(c.retrievalTimer)});
  function event(type:string,x=180,y=120){return {type,pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y,currentTarget:target,preventDefault:()=>{}} as unknown as PointerEvent}
+ it('shows confirmed lives and clears them after a sword victory',()=>{
+  c.config=()=>({monsters:[{id:'mossback',hitsToDefeat:4}]});
+  const combat=state.run.combat;
+  combat.monsterId='mossback';
+  c.projectile.set({x:.5,y:.45});
+  expect(c.monsterLives).toBe(4);
+  combat.hitsRemaining=3;
+  expect(c.monsterLives).toBe(3);
+  expect(c.monsterMaxLives).toBe(4);
+  combat.phase='won';
+  expect(c.monsterLives).toBe(0);
+ });
  it('blocks aiming throughout cooldown and requires a fresh gesture after readiness',async()=>{
   state.run.combat.nextThrowActiveMs=1800;c.aimDown(event('pointerdown'));c.aimUp(event('pointerup'));
   expect(c.aiming()).toBeNull();expect(c.throwQueued()).toBeFalse();expect(c.api.command).not.toHaveBeenCalled();

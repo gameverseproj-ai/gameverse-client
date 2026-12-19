@@ -73,7 +73,7 @@ const frozen = (await state()).run.activeElapsedMs;
         await page.screenshot({ path: '/tmp/monstro-battle.png' });
         const pose=()=>page.evaluate(()=>{const actor=window.ng.getComponent(document.querySelector('app-monstrocity-monster'));return actor.legs.map(leg=>leg.rotation.x);});
         const firstPose=await pose();await page.waitForTimeout(400);const secondPose=await pose();
-        if(Math.abs(firstPose[0]-secondPose[0])<.01 || Math.abs(secondPose[0]+secondPose[1])>.001)throw Error('Monster legs do not alternate');
+        if((firstPose[0]-secondPose[0])*(firstPose[1]-secondPose[1])>=0)throw Error('Monster legs do not alternate');
 for (let hit = 0; hit < 4; hit++) {
             await page.waitForTimeout(1250);
             const target = await page.locator('.monster app-monstrocity-monster').boundingBox();

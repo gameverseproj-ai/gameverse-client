@@ -17,3 +17,14 @@ export function assistedAim(run:Run,config:Config,latencySeconds=0){
  };
  return {x:Math.max(0,Math.min(1,x)),y:Math.min(1,b.target.y+span*(progress(t)-progress(b.elapsedActiveMs/1000)))};
 }
+
+/** Delay for the fingers to open, then follow exactly the same quadratic as the guide. */
+export function stoneFlight(shot:{originX:number;originY:number;x:number;y:number}, elapsed:number) {
+ const t=Math.min(1,Math.max(0,(elapsed-.14)/.86)), u=1-t;
+ return {
+  x:shot.originX*u+shot.x*t,
+  y:u*u*shot.originY+2*u*t*Math.max(0,shot.y-.22)+t*t*shot.y,
+  scale:elapsed<.14 ? 0 : 1.45/(1+1.77*t),
+  spin:t*570,
+ };
+}

@@ -236,6 +236,7 @@ export class GellyWorldComponent implements OnDestroy {
     if (event.pointerId === this.movementPointer) { this.joystick.end(event.pointerId); this.movementPointer = null; }
     if (event.pointerId === this.cameraPointer?.id) {
       const tap = this.cameraPointer;
+      if (tap.moved) this.scene?.endCameraOrbit();
       const isTap = event.type === 'pointerup' && tap.onPlayer && !tap.moved
         && Math.hypot(event.clientX - tap.startX, event.clientY - tap.startY) <= 10
         && event.timeStamp - tap.started <= 300 && this.movementPointer === null;
@@ -254,7 +255,13 @@ export class GellyWorldComponent implements OnDestroy {
   }
 
   @HostListener('window:blur')
-  resetJoystick(): void { this.joystick.reset(); this.movementPointer = null; this.cameraPointer = null; this.lastPlayerTap = null; }
+  resetJoystick(): void {
+    if (this.cameraPointer?.moved) this.scene?.endCameraOrbit();
+    this.joystick.reset();
+    this.movementPointer = null;
+    this.cameraPointer = null;
+    this.lastPlayerTap = null;
+  }
 
   @HostListener('document:visibilitychange')
   onVisibilityChange(): void {

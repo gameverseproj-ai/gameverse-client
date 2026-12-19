@@ -35,7 +35,7 @@ export class NeonHeroRenderer implements HeroRenderer {
   private jump = -1;
   private wave = -1;
   private focused = false;
-  private idle = 2;
+  private greeting = true;
 
   build(scene: THREE.Scene): void {
     const shell = new THREE.MeshPhysicalMaterial({
@@ -164,10 +164,10 @@ export class NeonHeroRenderer implements HeroRenderer {
     scene.add(this.mesh);
   }
 
-  update(delta: number, movement: { x: number; z: number }, time: number): void {
+  update(delta: number, movement: { x: number; z: number; turning?: boolean }, time: number): void {
     const moving = Math.min(1, Math.hypot(movement.x, movement.z));
-    this.idle = moving > .01 ? 0 : this.idle + delta;
-    const greet = this.idle > 1.25 && !this.focused;
+    if (moving > 0 || movement.turning) this.greeting = false;
+    const greet = this.greeting && !this.focused;
     const damp = (a: number,b: number) => THREE.MathUtils.damp(a,b,6,delta);
     let lift = 0;
     if (this.jump >= 0) {

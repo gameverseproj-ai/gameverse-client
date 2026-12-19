@@ -24,11 +24,11 @@ describe('Player simulation on slow frames', () => {
 });
 
 describe('Jelly World greeting', () => {
-  it('keeps the eyes ahead of the player when stopping, greeting and running again', () => {
+  it('keeps the eyes ahead of the player during the welcome and subsequent movement', () => {
     const hero = new GellyHeroRenderer();
     const player = new GellyPlayerController(new THREE.Scene(), hero);
     for (let i = 0; i < 210; i++) {
-      player.update(1 / 60, {x: 0, z: i < 30 || i > 175 ? -1 : 0});
+      player.update(1 / 60, {x: 0, z: i > 30 && i < 175 ? -1 : 0});
       expect(player.eyes.z).toBeCloseTo(player.position.z - .9);
       expect(player.eyes.x).toBeCloseTo(player.position.x);
     }
