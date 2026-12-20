@@ -1,3 +1,5 @@
+import { Athlete } from './tennis-athlete';
+import { DEFAULT_LOOK, Look, validLook } from './tennis-wardrobe';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TennisSport } from './tennis.api';
@@ -7,8 +9,8 @@ export class TennisScene {
   private scene = new T.Scene();
   private camera = new T.PerspectiveCamera(43, 1, 0.1, 150);
   private renderer: T.WebGLRenderer;
-  private player = new T.Group();
-  private rival = new T.Group();
+  private player = new Athlete(DEFAULT_LOOK);
+  private rival = new Athlete({...DEFAULT_LOOK,athlete:'kai',kit:'coral',head:'band'});
   private ball = new T.Mesh(
     new T.SphereGeometry(0.17, 16, 12),
     new T.MeshStandardMaterial({
@@ -91,11 +93,7 @@ export class TennisScene {
         this.scene.add(crystal);
       }
     }
-    this.robot(this.player, 0x6de9dc);
-    this.robot(this.rival, 0xffb477);
-    this.updateRackets();
-    this.rival.rotation.y = Math.PI;
-    this.scene.add(this.player, this.rival, this.ball, this.shuttle);
+    this.scene.add(this.player.root, this.rival.root, this.ball, this.shuttle);
     const cork = new T.Mesh(
       new T.SphereGeometry(0.14, 12, 8),
       new T.MeshStandardMaterial({ color: 0xfff1b0 }),
@@ -164,95 +162,29 @@ export class TennisScene {
     parent.add(m);
     return m;
   }
-  private robot(group: T.Group, color: number): void {
-    const mat = new T.MeshStandardMaterial({
-      color,
-      roughness: 0.3,
-      metalness: 0.35,
-    });
-    const body = new T.Mesh(new T.CapsuleGeometry(0.34, 0.5, 5, 12), mat);
-    body.position.y = 0.75;
-    group.add(body);
-    this.box([.48,.1,.16],[0,1.01,.27],0xf6f4e4,.03,group);
-    this.box([.16,.28,.1],[0,.77,.33],0xf6ca6d,.03,group);
-    for(const side of [-1,1]){
-      const arm=new T.Mesh(new T.CapsuleGeometry(.12,.33,3,10),mat);arm.position.set(side*.43,.83,.07);arm.rotation.z=side*.35;group.add(arm);
-      this.box([.28,.08,.42],[side*.22,.1,.14],0xfff1da,.04,group);
-    }
-    const head = new T.Mesh(new T.SphereGeometry(0.4, 20, 16), mat);
-    head.position.y = 1.5;
-    group.add(head);
-    const band=new T.Mesh(new T.TorusGeometry(.386,.045,6,24),new T.MeshStandardMaterial({color:0xffe8ae}));band.rotation.x=Math.PI/2;band.position.y=1.64;group.add(band);
-    const visor = new T.Mesh(
-      new RoundedBoxGeometry(0.55, 0.17, 0.13, 2, 0.05),
-      new T.MeshBasicMaterial({ color: 0x10172b }),
-    );
-    visor.position.set(0, 1.54, 0.33);
-    group.add(visor);
-    for (const x of [-0.14, 0.14]) {
-      const eye = new T.Mesh(
-        new T.SphereGeometry(0.05, 8, 8),
-        new T.MeshBasicMaterial({ color: 0xffffff }),
-      );
-      eye.position.set(x, 1.54, 0.41);
-      group.add(eye);
-    }
-    const racket = new T.Mesh(
-      new T.TorusGeometry(0.38, 0.045, 8, 24),
-      new T.MeshStandardMaterial({
-        color: 0xedeeff,
-        metalness: 0.65,
-        roughness: 0.2,
-      }),
-    );
-    racket.name = 'racket-rim';
-    racket.position.set(0.7, 0.85, 0.2);
-    group.add(racket);
-    const strings = new T.Mesh(
-      new T.CircleGeometry(0.33, 24),
-      new T.MeshBasicMaterial({
-        color: 0x98c7ee,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.45,
-        side: T.DoubleSide,
-      }),
-    );
-    const handle = this.box([.09, .4, .09], [.7, .35, .2], 0x334657, .025, group);
-    handle.name = 'racket-handle';
-    strings.name = 'strings';
-    strings.position.copy(racket.position);
-    group.add(strings);
-    for (const x of [-0.22, 0.22]) {
-      const foot = new T.Mesh(new T.SphereGeometry(0.22, 12, 8), mat);
-      foot.scale.set(1, 0.7, 1.5);
-      foot.position.set(x, 0.18, 0.12);
-      group.add(foot);
-    }
-  }
-  private updateRackets(): void {
-    const ping = this.sport === 'ping-pong';
-    const squash = this.sport === 'squash';
-    const badminton = this.sport === 'badminton';
-    for (const robot of [this.player, this.rival]) {
-      const rim = robot.getObjectByName('racket-rim');
-      const strings = robot.getObjectByName('strings') as T.Mesh | undefined;
-      const handle = robot.getObjectByName('racket-handle');
-      if (!rim || !strings || !handle) continue;
-      const width = ping ? .85 : badminton ? .8 : 1;
-      const height = ping ? .9 : squash ? 1.45 : badminton ? 1.3 : 1.15;
-      rim.scale.set(width, height, 1); strings.scale.copy(rim.scale);
-      rim.position.y = strings.position.y = ping ? 1.65 : 1;
-      handle.position.y = rim.position.y - .38 * height - .17;
-      const material = strings.material as T.MeshBasicMaterial;
-      material.wireframe = !ping; material.opacity = ping ? 1 : .45;
-      material.color.setHex(ping ? 0xeb657e : badminton ? 0xffedb2 : 0x98c7ee);
+  dress(look?:Look, opponent?:Look):void {
+    const home=validLook(look)?look:DEFAULT_LOOK;
+    const away=validLook(opponent)?opponent:{
+      ...DEFAULT_LOOK, athlete:home.athlete==='kai'?'zoe':'kai',
+      kit:home.kit==='coral'?'lagoon':'coral', head:'band',
+    };
+    for(const side of ['player','rival'] as const){
+      const next=side==='player'?home:away;
+      const current=this[side].look;
+      if(current.athlete===next.athlete && current.head===next.head &&
+        current.shoes===next.shoes && current.kit===next.kit)continue;
+      this[side].dispose();
+      const model=new Athlete(next);
+      model.setSport(this.sport);
+      this[side]=model;
+      this.scene.add(model.root);
     }
   }
   setSport(sport: TennisSport): void {
     this.sport = sport;
     this.shuttleTracked = false;
-    this.updateRackets();
+    this.player.setSport(sport);
+    this.rival.setSport(sport);
     this.court.traverse((o) => {
       const m = o as T.Mesh;
       m.geometry?.dispose();
@@ -328,18 +260,25 @@ export class TennisScene {
   render(s: MatchState, time: number): void {
     if (this.disposed) return;
     const squash = this.sport === 'squash';
-    this.player.position.set(s.player, 0, squash ? 7.4 : (s.playerZ ?? 7));
-    this.rival.position.set(s.opponent, 0, squash ? 6.6 : (s.opponentZ ?? -7));
-    this.rival.rotation.y = squash ? 0 : Math.PI;
+    const near=squash ? 7.4 : (s.playerZ ?? 7);
+    const far=squash ? 6.6 : (s.opponentZ ?? -7);
+    const swing=(x:number,z:number)=>s.phase==='rally'
+      ? Math.max(0,1-Math.hypot(x-s.x,z-s.z)/2.3) : 0;
+    this.player.root.rotation.y=Math.PI;
+    this.rival.root.rotation.y=squash ? Math.PI : 0;
+    this.player.pose(s.player,near,time,swing(s.player,near));
+    this.rival.pose(s.opponent,far,time,swing(s.opponent,far));
     const height =
       s.y ??
       (s.phase === 'rally'
         ? 0.45 + Math.sin(((s.z + 8.5) / 17) * Math.PI) * 1.5
         : 1.4);
+    // Hold the serve beside the body so the larger head never hides it.
+    const serve=s.phase==='serve' ? (Math.abs(s.z-near)<=Math.abs(s.z-far) || squash ? -.64 : .64) : 0;
     this.ball.visible = this.sport !== 'badminton';
     this.shuttle.visible = !this.ball.visible;
     this.ball.position.set(
-      s.x,
+      s.x+serve,
       height + (this.sport === 'ping-pong' ? 1.25 : 0.16),
       s.z,
     );

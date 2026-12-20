@@ -1,8 +1,47 @@
 <div class="sheet gear">
   <span class="eyebrow">{{ "The Pro Shop" | t }}</span>
-  <h2>{{ "Find your signature." | t }}</h2>
-  <p>{{ profile()?.coins }} {{ (mock() ? "demo coins" : "coins") | t }}</p>
-  <div class="rackets">
+  <div class="switch">
+    <button [attr.aria-pressed]="wardrobe()" (click)="wardrobe.set(true)">{{ "Avatars" | t }}</button>
+    <button [attr.aria-pressed]="!wardrobe()" (click)="wardrobe.set(false)">{{ "Rackets" | t }}</button>
+    <small>{{ profile()?.coins }} {{ (mock() ? "demo coins" : "coins") | t }}</small>
+  </div>
+  @if(wardrobe()){
+    <div class="fitting">
+      <div class="portrait">
+        @if(preview(); as src){<img [src]="src" [alt]="name()" />}
+        <strong>{{name()}}</strong>
+      </div>
+      <div class="choices">
+        <div class="roster">
+          @for(a of athletes; track a.id){
+            <button [attr.aria-pressed]="look().athlete===a.id" [attr.aria-label]="a.name"
+              [disabled]="busy()" (click)="choose('athlete',a.id)">
+              @if(icons()[$index];as icon){<img [src]="icon" alt="" />}@else{ {{a.name}} }
+            </button>
+          }
+        </div>
+        @for(slot of slots; track slot){
+          <div class="row">
+            <small>{{labels[slot] | t}}</small>
+            @for(option of options(slot);track option.id){
+              <button [attr.aria-pressed]="look()[slot]===option.id" [disabled]="busy()"
+                [attr.aria-label]="(option.id | t)+' '+option.price" [title]="option.id | t"
+                (click)="choose(slot,option.id)">
+                <i [style.background]="option.color">{{slot==='head'? (option.id==='bare'?'∅':option.id==='cap'?'◒':option.id==='band'?'━':'◓'):''}}</i>
+                {{option.price || '✓'}}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+    @if(!offers()){<small>{{"Free styles for this session" | t}}</small>}
+    <button class="primary" (click)="apply()" [disabled]="!profile() || !changed() || busy() || price()===null || (price()??0)>(profile()?.coins??0)">
+      {{(!changed()?'Wearing':(price()??0)>(profile()?.coins??0)?'Not enough coins':price()?'Buy & equip':'Wear') | t}}
+      @if(price()){<span>{{price()}} {{'coins' | t}}</span>}
+    </button>
+  }
+  <div class="rackets" [hidden]="wardrobe()">
     @for (r of rackets(); track r.id) {
       <button
         [class.equipped]="profile()?.racket === r.id"

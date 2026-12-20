@@ -42,6 +42,25 @@ describe('Tennis panels', () => {
     expect(buttons.every((button) => button.disabled)).toBeTrue();
   });
 
+  it('previews before charging, uses server prices and excludes owned items',()=>{
+    const f=TestBed.createComponent(TennisGearComponent);
+    f.componentRef.setInput('profile',{coins:71,ownedCosmetics:['mint']});
+    f.componentRef.setInput('offers',[{id:'plum',price:72},{id:'band',price:0},{id:'mint',price:50}]);
+    const panel=f.componentInstance;
+    const submit=jasmine.createSpy();
+    panel.dress.subscribe(submit);
+    panel.choose('athlete','kai');
+    panel.choose('kit','plum');
+    panel.choose('head','band');
+    panel.choose('shoes','mint');
+    expect(panel.price()).toBe(72);
+    panel.apply();
+    expect(submit).not.toHaveBeenCalled();
+    f.componentRef.setInput('profile',{coins:72,ownedCosmetics:['mint']});
+    panel.apply();
+    expect(submit).toHaveBeenCalledOnceWith({look:{athlete:'kai',kit:'plum',head:'band',shoes:'mint'},expectedPrice:72});
+  });
+
   it('renders registration from server state and emits the registration action', () => {
     const f = TestBed.createComponent(TennisChampionshipComponent);
     f.componentRef.setInput('championship', {

@@ -1,3 +1,4 @@
+import type { Selection } from '../../../features/games/tennis/tennis-wardrobe';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -203,6 +204,12 @@ export class HttpTennisApi implements TennisApi {
 
   cancelRoom(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${this.url()}/rooms/${id}`));
+  }
+
+  dress(selection: Selection): Promise<TennisProfile> {
+    return firstValueFrom(this.http.post<TennisProfile>(`${this.url()}/profile/look`, {
+      ...selection, idempotencyKey: crypto.randomUUID(),
+    }));
   }
 
   /** Buys the racket first when it is not owned yet, then equips it. */

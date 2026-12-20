@@ -1,3 +1,4 @@
+import { Look, Selection } from './tennis-wardrobe';
 import { RewardFeedbackService } from '../../../shared/rewards/reward-feedback.service';
 import { TennisGearComponent } from './tennis-gear.component';
 import { TennisChampionshipComponent } from './tennis-championship.component';
@@ -102,6 +103,7 @@ export class TennisComponent {
   }
   username = '';
   private scene?: TennisScene;
+  sessionLook?: Look;
   private match?: PracticeMatch;
   private online?: OnlineMatch;
   private realtime?: TennisRealtime;
@@ -183,6 +185,7 @@ export class TennisComponent {
         this.catalog.set(catalog);
         this.exerciseId.set(catalog.exercises[0]?.id ?? '');
         this.profile.set(catalog.profile);
+        this.scene?.dress(catalog.profile.look);
         this.championship.set(catalog.activeChampionship);
         this.match = createPractice(
           catalog.profile,
@@ -215,6 +218,7 @@ export class TennisComponent {
   private initScene(): void {
     try {
       this.scene = new TennisScene(this.canvas().nativeElement);
+      this.scene.dress(this.profile()?.look);
       this.observer = new ResizeObserver((entries) => {
         const { width, height } = entries[0].contentRect;
         this.scene?.resize(width, height);
@@ -294,6 +298,7 @@ export class TennisComponent {
     const p = this.profile();
     if (!p || !this.catalog()?.enabledSports.includes(this.sport())) return;
     this.match = createPractice(p, this.catalog()?.rackets, this.sport());
+    this.scene?.dress(this.sessionLook ?? p.look);
     this.recorded = false;
     this.state.set({ ...this.match.state });
     this.paused.set(false);
@@ -583,6 +588,8 @@ export class TennisComponent {
           message.players,
           message.sport ?? this.sport(),
         );
+        this.scene?.dress(message.players.find(p=>p.id===me)?.look ?? this.sessionLook ?? this.profile()?.look,
+          message.players.find(p=>p.id===this.online!.opponentId)?.look);
         const rival = this.room()?.members?.find(
           (m) => m.id === this.online!.opponentId,
         );
@@ -758,6 +765,19 @@ export class TennisComponent {
   // gear and gym
   // ------------------------------------------------------------------
 
+  async dress(selection:Selection):Promise<void> {
+    await this.action(async ()=>{
+      if(!this.catalog()?.cosmetics){
+        if(selection.expectedPrice!==0)return;
+        this.sessionLook=selection.look;
+        this.profile.update(p=>p?{...p,look:selection.look}:p);
+      } else {
+        if(!this.api.dress)return;
+        this.profile.set(await this.api.dress(selection));
+      }
+      this.scene?.dress(this.sessionLook ?? this.profile()?.look);
+    });
+  }
   async equip(id: RacketId): Promise<void> {
     await this.action(async () => this.profile.set(await this.api.equip(id)));
   }

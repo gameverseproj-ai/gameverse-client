@@ -24,6 +24,15 @@ describe('HttpTennisApi server catalog and invitations', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+  it('confirms the whole outfit with a single idempotent request',async()=>{
+    const look={athlete:'iris',kit:'lagoon',head:'visor',shoes:'mint'};
+    const result=api.dress({look,expectedPrice:90});
+    const req=http.expectOne('/api/tennis/profile/look');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({look,expectedPrice:90,idempotencyKey:jasmine.any(String)});
+    req.flush({look,coins:110});
+    expect((await result).coins).toBe(110);
+  });
   it('uses the server bootstrap without replacing prices or disabled sports', async () => {
     const result = api.bootstrap();
     const catalog = {

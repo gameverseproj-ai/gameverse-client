@@ -44,3 +44,28 @@ describe('Tennis mock adapter', () => {
     expect(loaded.coins).toBe(200);
   });
 });
+
+import { DEFAULT_LOOK } from './tennis-wardrobe';
+describe('Tennis wardrobe',()=>{
+  const look={...DEFAULT_LOOK,athlete:'aya',kit:'midnight',head:'visor',shoes:'mint'};
+  beforeEach(()=>localStorage.removeItem('gameverse.tennis.mock.v1'));
+  afterEach(()=>localStorage.removeItem('gameverse.tennis.mock.v1'));
+  it('saves the set, shares items across athletes and keeps racket ownership separate',async()=>{
+    const api=new MockTennisApi();
+    const first=await api.dress({look,expectedPrice:180});
+    expect(first.coins).toBe(20);
+    expect(first.owned).toEqual(['starter']);
+    const second=await api.dress({look:{...look,athlete:'leo'},expectedPrice:0});
+    expect(second.coins).toBe(20);
+    expect((await new MockTennisApi().profile()).look).toEqual(second.look);
+  });
+  it('rejects invalid slots, price changes and insufficient balances atomically',async()=>{
+    const api=new MockTennisApi();
+    await api.equip('spin');
+    const before=await api.profile();
+    await expectAsync(api.dress({look:{...look,kit:'cap'},expectedPrice:0})).toBeRejected();
+    await expectAsync(api.dress({look,expectedPrice:1})).toBeRejected();
+    await expectAsync(api.dress({look,expectedPrice:180})).toBeRejected();
+    expect(await api.profile()).toEqual(before);
+  });
+});

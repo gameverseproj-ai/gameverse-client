@@ -7,6 +7,7 @@ export interface Vec {
   z: number;
 }
 export interface SnapshotPlayer {
+  look?: import('./tennis-wardrobe').Look;
   id: string;
   position: Vec;
   stamina: number;

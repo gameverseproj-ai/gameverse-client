@@ -1,8 +1,11 @@
+import { DEFAULT_LOOK, DEMO_OFFERS, Look, Offer, quote, Selection, SLOTS, validLook } from './tennis-wardrobe';
 import { InjectionToken, Injectable } from '@angular/core';
 
 export type TennisSport = 'tennis' | 'ping-pong' | 'squash' | 'badminton';
 export type RacketId = 'starter' | 'spin' | 'power';
 export interface TennisProfile {
+  look?: Look;
+  ownedCosmetics?: string[];
   endurance: number;
   power: number;
   coins: number;
@@ -129,6 +132,7 @@ export interface TennisApi {
   /** A court by ID, e.g. the bracket court a player is seated at; absent on the mock. */
   getRoom?(id: string): Promise<TennisRoom>;
   cancelRoom(id: string): Promise<void>;
+  dress?(selection: Selection): Promise<TennisProfile>;
   equip(racket: RacketId): Promise<TennisProfile>;
   /** Opens a gym challenge; the rep log is checked by `train`. */
   startTraining(exerciseId?: string): Promise<TennisTrainingChallenge>;
@@ -167,6 +171,7 @@ export interface TennisBootstrap {
   enabledSports: TennisSport[];
   sports: { id: TennisSport; name: string; enabled: boolean }[];
   profile: TennisProfile;
+  cosmetics?: Offer[];
   rackets: TennisRacket[];
   exercises: TennisExercise[];
   activeChampionship: TennisChampionship | null;
@@ -202,6 +207,7 @@ export class MockTennisApi implements TennisApi {
         { id: 'squash', name: 'Squash', enabled: true },
       ],
       profile: await this.profile(),
+      cosmetics: structuredClone(DEMO_OFFERS),
       rackets: RACKETS,
       exercises: [
         {
@@ -241,6 +247,8 @@ export class MockTennisApi implements TennisApi {
         /* Optional local storage. */
       }
     }
+    if(!validLook(this.value.look)) this.value.look={...DEFAULT_LOOK};
+    if(!Array.isArray(this.value.ownedCosmetics)) this.value.ownedCosmetics=[];
     return structuredClone(this.value);
   }
   async createRoom(sport: TennisSport, username?: string): Promise<TennisRoom> {
@@ -260,6 +268,17 @@ export class MockTennisApi implements TennisApi {
   }
   async cancelRoom(id: string): Promise<void> {
     this.rooms.delete(id);
+  }
+  async dress({look,expectedPrice}:Selection):Promise<TennisProfile> {
+    await this.profile();
+    const owned=this.value.ownedCosmetics!;
+    const total=quote(look,DEMO_OFFERS,owned);
+    if(total===null || total!==expectedPrice) throw new Error('Invalid selection');
+    if(total>this.value.coins) throw new Error('Not enough demo coins');
+    this.value.coins-=total;
+    this.value.ownedCosmetics=[...new Set([...owned,...SLOTS.map(slot=>look[slot])])];
+    this.value.look={...look};
+    return this.save();
   }
   async equip(id: RacketId): Promise<TennisProfile> {
     const racket = RACKETS.find((r) => r.id === id);

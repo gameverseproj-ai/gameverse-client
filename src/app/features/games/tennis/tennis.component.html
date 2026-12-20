@@ -98,7 +98,7 @@
         }
         <nav>
           <button (click)="openGym()">◈ {{ "Gym" | t }}</button
-          ><button (click)="page.set('gear')">✧ {{ "Rackets" | t }}</button>
+          ><button (click)="page.set('gear')">✧ {{ "Pro Shop" | t }}</button>
           @if (championship()) {
             <button (click)="openCup()">♜ {{ "Championship" | t }}</button>
           }
@@ -414,6 +414,8 @@
       [mock]="api.mock"
       [rackets]="catalog()?.rackets ?? []"
       [busy]="busy()"
+      [offers]="catalog()?.cosmetics" [sessionLook]="sessionLook"
+      (dress)="dress($event)"
       (equip)="equip($event)"
     />
   }
