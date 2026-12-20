@@ -105,7 +105,7 @@ export class MonstrocityComponent {
     private aimPointer: number | null = null;
     get run() { return this.state()?.run; }
     get paused() { return !!this.modal() || !!this.error() || !this.started() || this.run?.status === 'dead'; }
-    get action() { return this.run?.nearby.find(p => p.state === 'available'); }
+    get action() { return this.run?.nearby.find(p => p.state === 'available' && (p.kind !== 'resident' || this.scene?.isResidentOutside(p.id))); }
     get dayLabel() { return this.run ? this.run.survivedDays + 1 : 1; }
     get phaseLabel() { return ({ day: 'Daylight', evening: 'Evening', night: 'Night', morning: 'Morning' })[this.run?.phase ?? 'day']; }
     get phaseClock() { const t = Math.ceil((this.run?.phaseRemainingMs ?? 0) / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
@@ -211,6 +211,7 @@ export class MonstrocityComponent {
         this.motion.accept(s);
         this.state.set(s);
         if (this.scene && this.scene.mapVersion !== this.cityMap.version) this.prepareScene();
+        if (s.run && !s.run.combat) this.scene?.syncResidents(s.run);
         if (s.run?.status === 'dead') { this.clearInput(); this.modal.set(null); }
         if (s.run?.dialogue)
             this.modal.set('dialogue');

@@ -1,6 +1,6 @@
 import { Guardian, MonsterArt } from './monstrocity-gait';
 import { createCitizen } from './monstrocity-citizen';
-import { residentPose, residentRoute } from './monstrocity-residents';
+import { residentPose, residentRoute, StreetPopulation } from './monstrocity-residents';
 import { worldInput } from './monstrocity.input';
 import { PersonWalk } from './monstrocity-walk';
 import { createExplorer, townMaterial } from './monstrocity-explorer';
@@ -9,6 +9,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILDINGS, mapFor } from './monstrocity.map';
 import { Snapshot } from './monstrocity.types';
+// Stable across camera changes and reloads, independent of the simulation RNG.
+function streetNoise(x:number,z:number) {
+    const value=Math.sin(x*12.9898+z*78.233)*43758.5453;
+    return value-Math.floor(value);
+}
+
 /** Authored modular courtyard. Static geometry is batched by material; no other world's art is reused. */
 export class MonstrocityScene {
     private world = new T.Scene();
@@ -31,8 +37,9 @@ export class MonstrocityScene {
     private player = new T.Group();
     private readonly wardrobe = townMaterial();
     private playerWalk:PersonWalk;
-    private residentWalks:PersonWalk[]=[];
-    private npcs: T.Group[] = [];
+    private readonly population:StreetPopulation;
+    private readonly npcs=new Map<string,{model:T.Group;walk:PersonWalk}>();
+    isResidentOutside(id:string){return this.npcs.has(id);}
     private npcTime=0;
     private npcRun='';
     private readonly spray=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshBasicMaterial({color:0xc6f7fc,transparent:true,opacity:.72}),64);
@@ -68,7 +75,15 @@ export class MonstrocityScene {
     private readonly sky=new T.Color(0xb8c9c7);
     private readonly daylight=new T.Color(0xb8c9c7);
     private readonly sunset=new T.Color(0xc08875);
-    private readonly dusk=new T.Color(0x1f3449);
+    private readonly dusk=new T.Color(0x12293e);
+    private readonly moonSky=new T.Color(0x79a7d4);
+    private readonly daySky=new T.Color(0xc5d7dc);
+    private readonly moonGround=new T.Color(0x303747);
+    private readonly dayGround=new T.Color(0x675345);
+    private readonly glow=new T.SpriteMaterial({color:0xffb358,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+    private readonly occupied=new T.MeshStandardMaterial({color:0x654833,emissive:0xff882d,emissiveIntensity:0});
+    private readonly litPanes=[this.occupied];
+    private readonly fill=new T.PointLight(0xb5e4ff,0,6);
     private readonly tiles = new T.MeshStandardMaterial({color:0xd98962});
     private textures: T.Texture[] = [];
     private first = true;
@@ -79,6 +94,7 @@ export class MonstrocityScene {
     private map;
     constructor(canvas: HTMLCanvasElement, readonly mapVersion='courtyard-v1', female=false) {
         this.map=mapFor(mapVersion);
+        this.population=new StreetPopulation(this.map);
         this.renderer = new T.WebGLRenderer({ canvas, antialias: window.devicePixelRatio < 2, alpha: false, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
         this.renderer.setClearColor(0x9ba8a7);
@@ -88,7 +104,7 @@ export class MonstrocityScene {
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = T.PCFSoftShadowMap;
         this.world.fog = new T.FogExp2(0x9ba8a7, .013);
-        this.world.add(this.ambient, this.sun, this.sun.target);
+        this.world.add(this.fill,this.ambient, this.sun, this.sun.target);
         this.sun.position.set(-12, 25, 10);
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(1024, 1024);
@@ -120,6 +136,7 @@ export class MonstrocityScene {
         ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
         this.pools.map=new T.CanvasTexture(canvasLight);
         this.textures.push(this.pools.map);
+        this.glow.map=this.pools.map;
         this.world.add(this.lanterns);
         this.warningRing.rotation.x=-Math.PI/2;
         this.warningRing.position.y=.085;
@@ -182,14 +199,25 @@ export class MonstrocityScene {
         const arrowShape=new T.Shape();arrowShape.moveTo(-.13,.48);arrowShape.lineTo(0,.74);arrowShape.lineTo(.13,.48);arrowShape.closePath();
         const arrow=new T.Mesh(new T.ShapeGeometry(arrowShape),new T.MeshBasicMaterial({color:0xf0d494,side:T.DoubleSide}));arrow.rotation.x=Math.PI/2;arrow.position.y=.03;this.playerMarker.add(arrow);this.world.add(this.playerMarker);
         this.playerWalk=new PersonWalk(this.player);
-        for (let i = 0; i < this.map.residents.length; i++) {
-            const person = createCitizen(i,()=>this.wardrobe);
-            person.scale.multiplyScalar(.94);
-            this.world.add(person);
-            this.npcs.push(person);
-            this.residentWalks.push(new PersonWalk(person));
-        }
+    }
 
+    syncResidents(run:NonNullable<Snapshot['run']>){
+        const roster=this.population.update(run);
+        for(const [id,{model}] of this.npcs){
+            if(roster.has(id))continue;
+            this.world.remove(model);
+            model.traverse(part=>{if(part instanceof T.Mesh)part.geometry.dispose();});
+            this.npcs.delete(id);
+        }
+        for(const id of roster){
+            if(this.npcs.has(id))continue;
+            const index=this.map.residents.findIndex(p=>p.id===id);
+            if(index<0)continue;
+            const model=createCitizen(index,()=>this.wardrobe);
+            model.scale.multiplyScalar(.94);
+            this.world.add(model);
+            this.npcs.set(id,{model,walk:new PersonWalk(model)});
+        }
     }
     private mat(color: number) { const key = String(color); let m = this.materials.get(key); if (!m) {
         m = new T.MeshStandardMaterial({ color, roughness: .9 });
@@ -283,15 +311,24 @@ export class MonstrocityScene {
                     tile.position.set(x + i, h + .77 + d * .06 - offset * .24, z + side * offset);
                 }
         this.box(.65, 1.3, .7, x + w / 3, h + 1.1, z - .5, 0x9a8671, roofGroup);
-        for (let level = 0; level < Math.floor(h / 2.7); level++)
-            for (let k = 0; k < Math.floor(w / 2); k++) {
+        const levels=Math.floor(h/2.7), columns=Math.floor(w/2);
+        const slots=columns+(b.interior?0:2);
+        const lit=streetNoise(x,z)<.46 ? Math.floor(streetNoise(z+3,x)*levels*slots) : -1;
+        const dark=this.mat(0x233443);
+        const front=z+d/2+(b.interior?.16:.03);
+        for (let level = 0; level < levels; level++)
+            for (let k = 0; k < columns; k++) {
                 const wx = x - w / 2 + 1.1 + k * 2, wy = 1.5 + level * 2.7;
-                const light = this.mat(0xe8be72);
-                light.emissive.setHex(0xc77f31);
-                light.emissiveIntensity = .5;
-                this.box(.85, 1.25, .06, wx, wy, z + d / 2 + .03, light, b.interior ? roomWalls : undefined);
+                const light=level*slots+k===lit;
+                const wear=streetNoise(wx,z+wy);
+                this.box(.85,1.25,.06,wx,wy,front,light?this.occupied:dark,b.interior?roomWalls:undefined);
 
-                if(level===0 && k%2===0 && !b.interior){
+                if(!light && wear<.24 && !b.interior){
+                    for(const side of [-1,1]){
+                        const plank=this.box(1.43,.21,.075,wx,wy+side*.21,front+.24+side*.045,0x786246);
+                        plank.rotation.z=side===1 ? .18+wear : -.08-wear*1.7;
+                    }
+                } else if(level===0 && wear>.84 && !b.interior){
                     this.box(1.1,.22,.32,wx,wy-.57,z+d/2+.25,0x914e34);
                     for(let j=0;j<5;j++){
                         const px=wx+(j-2)*.19;
@@ -305,13 +342,13 @@ export class MonstrocityScene {
                     for (let row = 0; row < 5; row++)
                         this.box(.3, .035, .05, wx + side * .63, wy - .5 + row * .23, z + d / 2 + .21, 0x697461, b.interior ? roomWalls : undefined);
                 }
-                this.box(.06, 1.25, .09, wx, wy, z + d / 2 + .09, 0x534634, b.interior ? roomWalls : undefined);
-                this.box(.9, .06, .09, wx, wy, z + d / 2 + .09, 0x534634, b.interior ? roomWalls : undefined);
+                this.box(.06, 1.25, .09, wx, wy, front + .06, 0x534634, b.interior ? roomWalls : undefined);
+                this.box(.9, .06, .09, wx, wy, front + .06, 0x534634, b.interior ? roomWalls : undefined);
             }
         if (!b.interior) {
             for (const side of [-1, 1])
                 for (let level = 0; level < Math.floor(h / 2.7); level++) {
-                    const pane = this.mat(0xe8be72);
+                    const pane = level*slots+columns+(side+1)/2===lit ? this.occupied : dark;
                     this.box(.07, 1.2, .8, x + side * (w / 2 + .04), 1.5 + level * 2.7, z, pane);
                     this.box(.25, .12, 1.1, x + side * (w / 2 + .12), .8 + level * 2.7, z, 0xd5c6a7);
                     for (const dz of [-.62, .62])
@@ -414,8 +451,8 @@ export class MonstrocityScene {
         this.lanterns.add(pool);
     }
     private lamp(x:number,z:number) {
-        const iron=0x303d38, glass=this.mat(0xffda84);
-        glass.emissive.setHex(0xff9e33);glass.emissiveIntensity=1.7;
+        const working=streetNoise(x,z)>.45;
+        const iron=0x303d38, glass=this.mat(working?0x967444:0x233443);
         this.cylinder(.062,3.6,x,1.8,z,iron);
         this.cylinder(.15,.49,x,.245,z,iron);
         this.cylinder(.35,.1,x,3.33,z,iron);
@@ -423,7 +460,12 @@ export class MonstrocityScene {
         for(const a of [-.22,.22])for(const b of [-.22,.22])this.box(.047,.58,.047,x+a,3.63,z+b,iron);
         this.box(.68,.09,.68,x,3.94,z,iron);
         this.mesh(new T.ConeGeometry(.43,.29,4),this.mat(iron)).position.set(x,4.11,z);
-        this.pool(x,z,3.6);
+        if(!working)return;
+        this.pool(x,z,3.3);
+        const halo=new T.Sprite(this.glow);
+        halo.scale.setScalar(2.8);
+        halo.position.set(x,3.63,z);
+        this.lanterns.add(halo);
     }
     private crate(x: number, z: number, id:string) { this.box(.8, .7, .65, x, .35, z, 0x826b49); for (const dx of [-.32, .32])
         this.box(.08, .76, .72, x + dx, .38, z, 0xb19467); for (let i = 0; i < 3; i++)
@@ -451,7 +493,10 @@ export class MonstrocityScene {
             const g = mesh.geometry.clone().applyMatrix4(mesh.matrix);
             let mat = mesh.material as T.Material;
             const building=mesh.userData['cameraBuilding'] as string|undefined;
-            if(building){const key=building+mat.uuid;let own=buildingMaterials.get(key);if(!own){own=mat.clone();own.transparent=true;buildingMaterials.set(key,own);materialBuildings.set(own,building);}mat=own;}
+            if(building){const key=building+mat.uuid;let own=buildingMaterials.get(key);if(!own){own=mat.clone();
+                // Camera fading requires per-building copies. Keep their emission in sync.
+                if(mat===this.occupied)this.litPanes.push(own as T.MeshStandardMaterial);
+                own.transparent=true;buildingMaterials.set(key,own);materialBuildings.set(own,building);}mat=own;}
             const list = groups.get(mat) ?? [];
             list.push(g);
             groups.set(mat, list);
@@ -545,15 +590,28 @@ export class MonstrocityScene {
             const insideKnown = new Set(r.knownShelters.map(x => x.id));
             this.markers.forEach((m, i) => m.visible = insideKnown.has('shelter-' + i));
             const night = r.phase === 'night', evening = r.phase === 'evening';
-            this.sun.intensity = T.MathUtils.lerp(this.sun.intensity, night ? .35 : evening ? 1.6 : 3, dt * 2);
-            this.ambient.intensity = T.MathUtils.lerp(this.ambient.intensity, night ? 1 : 2, dt * 2);
-            (this.world.fog as T.FogExp2).density = T.MathUtils.lerp((this.world.fog as T.FogExp2).density, r.fogRemainingActiveMs > 0 ? .055 : .013, dt);
-            this.sky.lerp(night?this.dusk:evening?this.sunset:this.daylight,1-Math.exp(-2*dt));
+            const blend=this.warmup===0 ? 1 : 1-Math.exp(-2*dt);
+            const fade=(from:number,to:number)=>T.MathUtils.lerp(from,to,blend);
+            this.sun.intensity=fade(this.sun.intensity,night?.62:evening?1.35:3);
+            this.sun.color.setHex(night?0x7eaaff:evening?0xffad65:0xffe2ac);
+            this.ambient.intensity=fade(this.ambient.intensity,night?.85:evening?1.55:2);
+            this.ambient.color.lerp(night?this.moonSky:this.daySky,blend);
+            this.ambient.groundColor.lerp(night?this.moonGround:this.dayGround,blend);
+            const fog=this.world.fog as T.FogExp2;
+            fog.density=fade(fog.density,r.fogRemainingActiveMs>0?.055:night?.021:.013);
+            this.sky.lerp(night?this.dusk:evening?this.sunset:this.daylight,blend);
             this.renderer.setClearColor(this.sky);
-            (this.world.fog as T.FogExp2).color.copy(this.sky);
-            this.sun.color.setHex(night?0x96baff:evening?0xffad65:0xffe2ac);
-            this.pools.opacity=night?.72:evening?.41:.085;
-            this.mat(0xe8be72).emissiveIntensity=night?2.1:evening?1.2:.35;
+            fog.color.copy(this.sky);
+            this.fill.position.copy(this.player.position);
+            this.fill.position.y+=2.6;
+            this.fill.intensity=fade(this.fill.intensity,night?4:evening?1:0);
+            this.pools.opacity=fade(this.pools.opacity,night?.52:evening?.26:0);
+            this.glow.opacity=this.pools.opacity*.8;
+            const lamp=this.mat(0x967444);
+            lamp.emissive.setHex(0xff982e);
+            lamp.emissiveIntensity=this.pools.opacity*3.2;
+            const emission=fade(this.occupied.emissiveIntensity,night?.74:evening?.46:0);
+            for(const pane of this.litPanes)pane.emissiveIntensity=emission;
 
             if(r.notice){
                 if(this.monster?.art!==noticeArt){
@@ -580,15 +638,18 @@ export class MonstrocityScene {
         if(r && this.npcRun!==r.id){this.npcRun=r.id;this.npcTime=r.activeElapsedMs/1000;}
         if(r && !paused && !r.combat)this.npcTime+=dt;
         if(r && Math.abs(this.npcTime-r.activeElapsedMs/1000)>.6)this.npcTime=r.activeElapsedMs/1000;
-        this.npcs.forEach((npc,i)=>{
-            npc.visible=!r?.combat && Math.hypot(npc.position.x-this.player.position.x,npc.position.z-this.player.position.z)<48;const p=this.map.residents[i],pose=residentPose(residentRoute(p,this.map),this.npcTime);
+        if(r)this.syncResidents(r);
+        this.npcs.forEach(({model:npc,walk},id)=>{
+            const p=this.map.residents.find(person=>person.id===id)!;
+            const pose=residentPose(residentRoute(p,this.map),this.npcTime);
             const near=r?.nearby.find(n=>n.kind==='resident' && n.id===p.id);
             // Authoritative interaction snapshots win over the ambient route.
             const position=near?.position ?? pose;
+            npc.visible=Math.hypot(position.x-this.player.position.x,position.z-this.player.position.z)<48;
             const goal=new T.Vector3(position.x,0,position.z);
             if(!npc.userData['placed']){npc.position.copy(goal);npc.userData['placed']=true;}
             const before=npc.position.clone();if(!paused)npc.position.lerp(goal,1-Math.exp(-dt*14));
-            if(!paused)this.residentWalks[i].update(dt,npc.position.x-before.x,npc.position.z-before.z);
+            if(!paused)walk.update(dt,npc.position.x-before.x,npc.position.z-before.z);
         });
         if (this.clock - this.panReleased > .65)
             this.panGoal.multiplyScalar(Math.exp(-dt * 3));
